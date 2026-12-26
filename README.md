@@ -1,10 +1,13 @@
 # QardioBLE
 
-Use a QardioARM blood pressure cuff over Bluetooth, without the official Qardio app.
+Use a QardioARM blood pressure cuff and a QardioBase X scale without the official Qardio app
+or Qardio's servers, which have shut down.
 
 The Android app starts a reading, shows the result, and saves it to
 [Health Connect](https://developer.android.com/health-and-fitness/health-connect).
-The repo also has a few small Python scripts for exploring Qardio devices from a computer.
+The Wi-Fi server receives weigh-ins straight from the scale, so you can step on it without
+opening an app. The repo also has a few small Python scripts for exploring Qardio devices from
+a computer.
 
 This is a personal project. It is not affiliated with Qardio and is not a medical device.
 
@@ -13,6 +16,7 @@ This is a personal project. It is not affiliated with Qardio and is not a medica
 | Folder | What it is |
 | --- | --- |
 | [`QardioBLE/`](QardioBLE) | Android app (Kotlin, Jetpack Compose) for the QardioARM |
+| [`wifiServer/`](wifiServer) | Python server and setup tool for the QardioBase X's own Wi-Fi uploads |
 | [`pythonTest/`](pythonTest) | Python test scripts for the QardioARM and a Qardio scale |
 
 ## Android app
@@ -35,6 +39,94 @@ phone.
 4. Tap **Connect + Start QardioARM**. The cuff starts inflating once it is connected.
 
 The numbers update during the measurement. Only the final result is saved to Health Connect.
+
+## QardioBase X over Wi-Fi
+
+After a weigh-in, the scale joins your Wi-Fi and sends the result to Qardio's server, which no
+longer exists. This replaces that server with one on your own computer and saves each weigh-in
+to a CSV file.
+
+It has been tested with one scale (model `BX00`, firmware `V03`). For now it saves **weight
+only**. The scale sends zeros for body fat and the rest, probably because no user is registered
+on it.
+
+> [!WARNING]
+> Setup replaces the encryption key, server address and Wi-Fi details stored on the scale. The
+> old key can't be recovered. The server also sends the scale an empty user list, which may
+> remove users saved by the Qardio app.
+
+You need Python 3, a computer with Bluetooth for the setup, 2.4 GHz Wi-Fi, and a way to add a
+local DNS record, such as [Pi-hole](https://pi-hole.net).
+
+### Set up the scale
+
+1. Install Bleak with `pip install bleak`, and put the scale's Bluetooth address in
+   `pythonTest/secrets.py` as described under [Python scripts](#python-scripts).
+2. Check that the scale can be found. This changes nothing on it:
+
+   ```sh
+   cd wifiServer
+   python scale_setup.py
+   ```
+
+3. Write the new settings. It asks for your Wi-Fi details, then for a final `yes`. Replace
+   `SERVER_IP` with the address of the computer that will run the server:
+
+   ```sh
+   python scale_setup.py --apply --update-url http://SERVER_IP:8444/no-updates/
+   ```
+
+   The update address is where the scale would look for new firmware. Nothing needs to be
+   running there.
+
+This creates `scale_key.txt`, which Git ignores. Keep a private backup: the server can't read
+the scale's messages without it. If you lose it, run the setup again to make a new key.
+
+### Run the server
+
+1. Add a local DNS record that points `basex-us.getqardio.com` to the server's address.
+2. In `wifiServer/`, make a certificate. The scale accepts one you made yourself:
+
+   ```sh
+   openssl req -x509 -newkey rsa:2048 -nodes -days 3650 -keyout key.pem -out cert.pem -subj "/CN=basex-us.getqardio.com"
+   ```
+
+3. Start the server. It needs port 443, which on Linux usually means running it with `sudo`:
+
+   ```sh
+   python scale_server.py --cert cert.pem --key key.pem --port 443
+   ```
+
+4. Step on the scale. The weight is added to `captures/weights.csv`.
+
+The scale's display is set to pounds. Add `--unit kg` for kilograms. The server only uses
+Python's standard library.
+
+### If it doesn't work
+
+| Problem | What to check |
+| --- | --- |
+| The scale shows `EE09` | It didn't reach the server when we saw this. Check the server address and DNS record |
+| The scale shows `EE04` | It reached the server but didn't get a reply it could use. Check the server's output |
+| The server shows no connection | Some Wi-Fi setups don't pass on the scale's search for the server. Pinging the scale from the server helped here, and so should a wired server |
+
+The message formats are in [`PROTOCOL.md`](wifiServer/PROTOCOL.md).
+
+### Where the protocol came from
+
+The scale's Wi-Fi system was made by Yolanda (also called Qingniu), not Qardio. These public
+repositories of theirs made this possible:
+
+- [`qn_wsp_server_doc_english`](https://github.com/YolandaQingniu/qn_wsp_server_doc_english):
+  how the scale and server talk to each other, including a request made for Qardio scales
+- [`server-wsp-doc`](https://github.com/YolandaQingniu/server-wsp-doc): the server address
+  format the scale needs (in Chinese)
+- [`QNSDK_DOC_QARDIO`](https://github.com/YolandaQingniu/QNSDK_DOC_QARDIO): the Wi-Fi settings
+  the Qardio app sent to the scale
+
+The exact bytes came from studying the Qardio app and Yolanda's published server program
+(`wsp_open` v1.0.17), then checking against a real scale. None of their code is included here,
+and this project isn't affiliated with Yolanda.
 
 ## Python scripts
 
