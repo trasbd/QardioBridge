@@ -1,20 +1,25 @@
-*.iml
-.gradle
-/local.properties
-/.idea/caches
-/.idea/libraries
-/.idea/modules.xml
-/.idea/workspace.xml
-/.idea/navEditor.xml
-/.idea/assetWizardSettings.xml
-.DS_Store
-/build
-/captures
-.externalNativeBuild
-.cxx
-local.properties
-__pycache__
+# Rules for the whole repo. QardioBLE/.gitignore has the Android app's own rules.
+
+# The decompiled Qardio app: large, and not our code to publish.
+# The leading slash means "only at the top of the repo".
+/apk/
+
+# Python: installed packages and compiled files, which can be recreated.
+.venv/
+__pycache__/
+
+# Private files. This repo is public, so these must never be committed.
+# Bluetooth addresses:
 secrets.py
-.venv
-rwfit
-SmartHealth
+# The scale's encryption key:
+scale_key.txt
+# The server's certificate and its private key:
+*.pem
+# Saved weigh-ins (health data):
+captures/
+weights.csv
+# Raw messages from the scale, named like 20261226-155955-123456.bin, in case
+# --out is set to a different folder. Each [0-9] matches one digit.
+[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]-*.bin
+
+.DS_Store
