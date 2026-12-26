@@ -51,7 +51,13 @@ class QardioViewModel(app: Application) : AndroidViewModel(app) {
     @SuppressLint("MissingPermission")
     fun startScan() = viewModelScope.launch {
         val adapter = BluetoothAdapter.getDefaultAdapter() ?: return@launch
-        val scanner = adapter.bluetoothLeScanner
+        // CHANGED: was just "adapter.bluetoothLeScanner". Android gives no scanner (null) while
+        // Bluetooth is off, and building against Android 37 makes us handle that. Before, the app
+        // would crash here. "?: run { }" means: if the left side is null, do this block instead.
+        val scanner = adapter.bluetoothLeScanner ?: run {
+            connectionStatus.value = "Turn on Bluetooth and try again"
+            return@launch
+        }
         val filter = ScanFilter.Builder().setDeviceName("QardioARM").build()
         val settings = ScanSettings.Builder().build()
 

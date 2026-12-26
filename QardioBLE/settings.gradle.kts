@@ -21,4 +21,8 @@ dependencyResolutionManagement {
 
 rootProject.name = "QardioBLE"
 include(":app")
+// NEW: code shared with RingBridge, in the trasbd-lib folder. It is a Git submodule, meaning a
+// separate repository kept at one exact version. If the folder is empty, run
+// "git submodule update --init". The app can use it, but no app code does yet.
+include(":trasbd-lib")
  

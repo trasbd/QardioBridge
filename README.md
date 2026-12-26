@@ -21,11 +21,19 @@ This is a personal project. It is not affiliated with Qardio and is not a medica
 
 ## Android app
 
-You need a phone with Bluetooth, Health Connect and **Android 13 or newer**. The project's
-`minSdk` is 26, so it will install on older versions, but the Bluetooth code uses calls that
-were added in Android 13.
+You need a phone with Bluetooth, Health Connect and **Android 14 or newer**.
 
 ### Build and install
+
+The app includes [trasbd-android-lib](https://github.com/trasbd/trasbd-android-lib), code shared
+with my other apps, as a Git submodule. Get it along with this repo:
+
+```sh
+git clone --recurse-submodules https://github.com/trasbd/QardioBLE.git
+```
+
+If you already cloned the repo and `QardioBLE/trasbd-lib/` is missing or empty, run
+`git submodule update --init`.
 
 Open the inner `QardioBLE/` folder (not the repo root) in Android Studio and run it on your
 phone.

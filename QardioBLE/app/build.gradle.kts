@@ -6,11 +6,13 @@ plugins {
 
 android {
     namespace = "com.trasbd.qardioble"
-    compileSdk = 36
+    // CHANGED: was 36. The Android version the code is built against; same as trasbd-lib.
+    compileSdk = 37
 
     defaultConfig {
         applicationId = "com.trasbd.qardioble"
-        minSdk = 26
+        // CHANGED: was 26 (Android 8). trasbd-lib needs 34, so the app now needs Android 14 or newer.
+        minSdk = 34
         targetSdk = 36
         versionCode = 1
         versionName = "1.0"
@@ -45,21 +47,25 @@ android {
 
 dependencies {
 
+    // NEW: the shared code. "project" means a module in this build, not a download.
+    implementation(project(":trasbd-lib"))
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)
     implementation(libs.androidx.activity.compose)
     implementation(platform(libs.androidx.compose.bom))
-    implementation(libs.androidx.ui)
-    implementation(libs.androidx.ui.graphics)
-    implementation(libs.androidx.ui.tooling.preview)
-    implementation(libs.androidx.material3)
-    implementation(libs.androidx.connect.client)
+    // CHANGED: the libs names below that have "compose" or "v120alpha02" in them were renamed in
+    // gradle/libs.versions.toml. They are the same libraries as before.
+    implementation(libs.androidx.compose.ui)
+    implementation(libs.androidx.compose.ui.graphics)
+    implementation(libs.androidx.compose.ui.tooling.preview)
+    implementation(libs.androidx.compose.material3)
+    implementation(libs.androidx.connect.client.v120alpha02)
     testImplementation(libs.junit)
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation(libs.androidx.espresso.core)
     androidTestImplementation(platform(libs.androidx.compose.bom))
-    androidTestImplementation(libs.androidx.ui.test.junit4)
-    debugImplementation(libs.androidx.ui.tooling)
-    debugImplementation(libs.androidx.ui.test.manifest)
+    androidTestImplementation(libs.androidx.compose.ui.test.junit4)
+    debugImplementation(libs.androidx.compose.ui.tooling)
+    debugImplementation(libs.androidx.compose.ui.test.manifest)
 
 }
