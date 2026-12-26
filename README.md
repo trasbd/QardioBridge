@@ -24,14 +24,7 @@ were added in Android 13.
 ### Build and install
 
 Open the inner `QardioBLE/` folder (not the repo root) in Android Studio and run it on your
-phone. Or, with JDK 17 or newer, the Android SDK, and USB debugging turned on:
-
-```sh
-cd QardioBLE
-./gradlew installDebug
-```
-
-On Windows, use `.\gradlew.bat installDebug`.
+phone.
 
 ### Take a reading
 
@@ -91,3 +84,7 @@ The app reads these bytes from each measurement message:
 | 7 | Pulse (bpm) |
 
 The app treats a pulse of 0 with a systolic value of 250 or more as a failed reading.
+
+## License
+
+[MIT](LICENSE)
