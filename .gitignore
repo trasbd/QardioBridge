@@ -1,4 +1,5 @@
-# Rules for the whole repo. QardioBLE/.gitignore has the Android app's own rules.
+# Rules for the whole repo. QardioBridge/.gitignore has the Android app's own rules.
+# CHANGED: the line above said QardioBLE/.gitignore; the app folder was renamed.
 
 # The decompiled Qardio app: large, and not our code to publish.
 # The leading slash means "only at the top of the repo".

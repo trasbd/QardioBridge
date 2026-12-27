@@ -1,0 +1,4 @@
+<resources>
+    <!-- CHANGED: was QardioBLE. The name shown under the app icon. -->
+    <string name="app_name">QardioBridge</string>
+</resources>

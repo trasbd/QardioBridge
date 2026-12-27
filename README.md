@@ -1,4 +1,4 @@
-# QardioBLE
+# QardioBridge
 
 Use a QardioARM blood pressure cuff and a QardioBase X scale without the official Qardio app
 or Qardio's servers, which have shut down.
@@ -15,7 +15,7 @@ This is a personal project. It is not affiliated with Qardio and is not a medica
 
 | Folder | What it is |
 | --- | --- |
-| [`QardioBLE/`](QardioBLE) | Android app (Kotlin, Jetpack Compose) for the QardioARM |
+| [`QardioBridge/`](QardioBridge) | Android app (Kotlin, Jetpack Compose) for the QardioARM |
 | [`wifiServer/`](wifiServer) | Python server and setup tool for the QardioBase X's own Wi-Fi uploads |
 | [`pythonTest/`](pythonTest) | Python test scripts for the QardioARM and a Qardio scale |
 
@@ -29,13 +29,13 @@ The app includes [trasbd-android-lib](https://github.com/trasbd/trasbd-android-l
 with my other apps, as a Git submodule. Get it along with this repo:
 
 ```sh
-git clone --recurse-submodules https://github.com/trasbd/QardioBLE.git
+git clone --recurse-submodules https://github.com/trasbd/QardioBridge.git
 ```
 
-If you already cloned the repo and `QardioBLE/trasbd-lib/` is missing or empty, run
+If you already cloned the repo and `QardioBridge/trasbd-lib/` is missing or empty, run
 `git submodule update --init`.
 
-Open the inner `QardioBLE/` folder (not the repo root) in Android Studio and run it on your
+Open the inner `QardioBridge/` folder (not the repo root) in Android Studio and run it on your
 phone.
 
 ### Take a reading
