@@ -1,0 +1,9 @@
+[
+  {
+    "name": "Me",
+    "sex": "male or female",
+    "birthday": "YYYY-MM-DD",
+    "height_in": 0,
+    "weight_lb": 0
+  }
+]

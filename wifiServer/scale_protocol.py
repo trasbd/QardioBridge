@@ -11,6 +11,7 @@ written as hex text, encrypted, written as hex again, with "0X" in front.
 """
 
 import datetime
+import json  # NEW: used to turn text such as "75" into a number.
 
 LOGIN = 0x26         # "Who are your users?" (the version made for Qardio)
 MEASUREMENT = 0x21   # A weigh-in
@@ -19,6 +20,13 @@ FINISHED = 0x22      # "I have saved what you sent"
 UNITS = {"kg": 1, "lb": 2}
 USER_SLOTS = 8
 USER_SLOT_BYTES = 13
+# NEW: Yolanda's number for its standard way of working out body fat.
+STANDARD_FORMULA = 3
+# NEW: two switches for each person, added together. Tested on a real scale:
+#   1 stops it measuring resistance and pulse, so it only weighs.
+#   2 still measures them, but only shows the weight.
+# So 0 leaves everything on. Yolanda's documentation says the opposite.
+NOTHING_TURNED_OFF = 0
 
 
 # --- AES-128 encryption ---------------------------------------------------
@@ -141,17 +149,63 @@ def decode_request(code, key):
     return message
 
 
+# NEW: where each reading is in a weigh-in: its name, the position of its first
+# byte, and what to divide by. Each one is two bytes, high byte first. The order
+# comes from Yolanda's server program. This is a list of tuples: each ( ) groups
+# three values that belong together.
+READINGS = [
+    ("resistance_50khz", 26, 1),       # Your body's electrical resistance in ohms, which
+    ("resistance_500khz", 29, 1),      # body fat and the others are worked out from.
+    ("bmi", 32, 100),
+    ("body_fat_percent", 35, 100),
+    ("body_shape", 38, 10),            # A category number, not a measurement.
+    ("fat_free_weight_kg", 41, 100),
+    ("subcutaneous_fat_percent", 44, 100),
+    ("visceral_fat_level", 47, 100),
+    ("water_percent", 50, 100),
+    ("skeletal_muscle_percent", 53, 100),
+    ("muscle_mass_kg", 56, 100),
+    ("bone_mass_kg", 59, 100),
+    ("protein_percent", 62, 100),
+    ("bmr_kcal", 65, 1),               # Energy your body uses at rest in a day.
+    ("body_age", 68, 100),
+    ("score", 77, 100),
+    ("pulse", 80, 100),
+    ("cardiac_index", 83, 100),
+]
+
+
+# CHANGED: returned only the user, time and weight. Now it returns a dictionary
+# with every reading, so each one has a name.
 def read_measurement(message):
-    """Return the user number, time and weight from a weigh-in message."""
-    if len(message) < 26:
+    """Return everything in a weigh-in message as {name: value}."""
+    # CHANGED: was 26, enough for the weight. The last reading ends at byte 84.
+    if len(message) < 86:
         raise ValueError(f"weigh-in message is too short: {len(message)} bytes")
-    user = message[8]  # 1 to 8, or 255 when the scale doesn't recognise the person.
     year = message[9] | message[10] << 8  # Low byte first.
     month, day, hour, minute, second = message[11:16]
     when = datetime.datetime(year, month, day, hour, minute, second,
                              tzinfo=datetime.timezone.utc)
     kilograms = (message[23] << 8 | message[24]) / 100
-    return user, when, kilograms
+    # CHANGED: was "return user, when, kilograms". The same three values are now the
+    # start of the dictionary, with the time already turned into text.
+    result = {
+        "time_utc": when.isoformat(),
+        # CHANGED: moved here from its own "user" variable.
+        "user": message[8],  # 1 to 8, or 255 when the scale doesn't recognise the person.
+        "weight_kg": kilograms,  # Always kilograms, whatever unit the display shows.
+    }
+    for name, position, divisor in READINGS:
+        # "<< 8" moves the first byte up to make room, and "|" puts the second byte
+        # after it, so the two bytes become one number.
+        value = (message[position] << 8 | message[position + 1]) / divisor
+        # The scale sends 0 for anything it didn't measure. None is Python's "no
+        # value". ":g" writes the number as text without a needless ".0", and
+        # json.loads turns that text back into a number, so 75.0 is saved as 75.
+        result[name] = json.loads(f"{value:g}") if value else None
+    # -2 counts from the end: the second to last byte.
+    result["formula"] = message[-2]  # The body fat formula from the user's entry.
+    return result
 
 
 # --- Replies to the scale -------------------------------------------------
@@ -161,8 +215,35 @@ def _encode_reply(message, key):
     return b"0X" + encrypt(message.hex().upper().encode(), key).hex().encode()
 
 
-def login_reply(request, key, unit="lb", now=None):
-    """Answer LOGIN with the time, the display unit and an empty user list."""
+# NEW: this whole function. It undoes _encode_reply, for the conversation log. The
+# reply is hex text, encrypted, then written as hex again, so it goes backwards
+# through the same steps.
+def decode_reply(reply, key):
+    # [2:] skips the "0X" in front.
+    return bytes.fromhex(decrypt(bytes.fromhex(reply[2:].decode()), key).decode())
+
+
+# NEW: this whole function. The "_" in front of the name is a Python habit that
+# means "only meant to be used inside this file".
+def _user_slot(user):
+    """Pack one person from scale_users.load into the scale's 13 bytes."""
+    return (
+        bytes([user["number"], 1 if user["female"] else 0])
+        # Whole centimeters, then tenths, which we don't use. With these two the
+        # wrong way round, the scale measures resistance but not body fat.
+        + bytes([user["height_cm"], 0])
+        + bytes([user["age"], 0, STANDARD_FORMULA])
+        # to_bytes(2, "big") writes a number as two bytes, high byte first.
+        + user["key"].to_bytes(2, "big")
+        + round(user["last_weight_kg"] * 100).to_bytes(2, "big")
+        + NOTHING_TURNED_OFF.to_bytes(2, "big")
+    )
+
+
+# CHANGED: added users. The list was always empty before. "=()" makes it an empty
+# list unless the caller gives one.
+def login_reply(request, key, unit="lb", now=None, users=()):
+    """Answer LOGIN with the time, the display unit and the users."""
     now = now or datetime.datetime.now(datetime.timezone.utc)
     clock = bytes([now.year & 0xFF, now.year >> 8, now.month, now.day,
                    now.hour, now.minute, now.second, now.isoweekday(), 0, 0])
@@ -170,7 +251,9 @@ def login_reply(request, key, unit="lb", now=None):
         bytes([LOGIN + 0x80, 125, 0]) + clock
         # Yolanda's server copies byte 10 of the question into its answer.
         + bytes([UNITS[unit], 0, request[10]])
-        + bytes(USER_SLOTS * USER_SLOT_BYTES)
+        # CHANGED: was all zeros. This makes a slot for each user, and b"".join puts
+        # them one after another. ljust fills the slots nobody uses with zeros.
+        + b"".join(_user_slot(user) for user in users).ljust(USER_SLOTS * USER_SLOT_BYTES, b"\0")
         # A placeholder that Yolanda's server also sends. The zero after the
         # unit appears to say that there is no firmware update.
         + bytes.fromhex("AABBCCDD")

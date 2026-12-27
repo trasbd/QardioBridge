@@ -13,13 +13,20 @@ __pycache__/
 secrets.py
 # The scale's encryption key:
 scale_key.txt
+# NEW: the people who use the scale, with their birthdays and weights:
+users.json
 # The server's certificate and its private key:
 *.pem
 # Saved weigh-ins (health data):
 captures/
 weights.csv
-# Raw messages from the scale, named like 20261226-155955-123456.bin, in case
-# --out is set to a different folder. Each [0-9] matches one digit.
+# NEW: the server's other two outputs, in case --out is set to wifiServer itself.
+# The "/" at the start means only this exact place, not any folder with that name.
+/wifiServer/messages/
+/wifiServer/conversation.log
+# Raw messages from the scale, named like 20261226-155955-123456.bin.
+# CHANGED: only this comment. The server no longer makes these files, but older
+# copies may exist. Each [0-9] matches one digit.
 [0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]-*.bin
 
 .DS_Store

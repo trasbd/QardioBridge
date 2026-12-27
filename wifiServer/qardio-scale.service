@@ -16,10 +16,14 @@ StateDirectoryMode=0700
 # that port here and passes the scale's requests on, so only this computer needs
 # to reach the server (127.0.0.1). Without Caddy, use "--bind 0.0.0.0 --port 443"
 # and add AmbientCapabilities=CAP_NET_BIND_SERVICE, which allows a low port.
+# NEW: "--users", the file listing the people the scale should recognise. The
+# note is up here because the lines below are really one long command: each "\"
+# joins a line to the next.
 ExecStart=/usr/bin/python3 -B /opt/qardio-scale/scale_server.py \
     --cert /etc/qardio-scale/cert.pem \
     --key /etc/qardio-scale/key.pem \
     --scale-key /etc/qardio-scale/scale_key.txt \
+    --users /etc/qardio-scale/users.json \
     --bind 127.0.0.1 --port 8444 \
     --out /var/lib/qardio-scale
 Restart=always
