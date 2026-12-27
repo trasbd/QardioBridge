@@ -63,8 +63,9 @@ on it.
 > old key can't be recovered. The server also sends the scale an empty user list, which may
 > remove users saved by the Qardio app.
 
-You need Python 3, a computer with Bluetooth for the setup, 2.4 GHz Wi-Fi, and a way to add a
-local DNS record, such as [Pi-hole](https://pi-hole.net).
+You need Python 3, a computer with Bluetooth for the setup, 2.4 GHz Wi-Fi, and a name for the
+server that your network can look up, such as a local DNS record in
+[Pi-hole](https://pi-hole.net).
 
 ### Set up the scale
 
@@ -78,11 +79,14 @@ local DNS record, such as [Pi-hole](https://pi-hole.net).
    ```
 
 3. Write the new settings. It asks for your Wi-Fi details, then for a final `yes`. Replace
-   `SERVER_IP` with the address of the computer that will run the server:
+   `scale.example.com` with your server's name, both times:
 
    ```sh
-   python scale_setup.py --apply --update-url http://SERVER_IP:8444/no-updates/
+   python scale_setup.py --apply --server-url "https://scale.example.com:443/yolanda/wsp?code=" --update-url "http://scale.example.com/no-updates/"
    ```
+
+   Keep the `:443`. The address must include a port, but the scale connects to 443 even if you
+   give a different one.
 
    The update address is where the scale would look for new firmware. Nothing needs to be
    running there.
@@ -92,29 +96,73 @@ the scale's messages without it. If you lose it, run the setup again to make a n
 
 ### Run the server
 
-1. Add a local DNS record that points `basex-us.getqardio.com` to the server's address.
-2. In `wifiServer/`, make a certificate. The scale accepts one you made yourself:
+In `wifiServer/`, make a certificate. The scale accepts one you made yourself:
 
-   ```sh
-   openssl req -x509 -newkey rsa:2048 -nodes -days 3650 -keyout key.pem -out cert.pem -subj "/CN=basex-us.getqardio.com"
-   ```
+```sh
+openssl req -x509 -newkey rsa:2048 -nodes -days 3650 -keyout key.pem -out cert.pem -subj "/CN=scale"
+```
 
-3. Start the server. It needs port 443, which on Linux usually means running it with `sudo`:
+To try it out, start the server and step on the scale. It needs port 443, which on Linux usually
+means running it with `sudo`:
 
-   ```sh
-   python scale_server.py --cert cert.pem --key key.pem --port 443
-   ```
+```sh
+python scale_server.py --cert cert.pem --key key.pem --port 443
+```
 
-4. Step on the scale. The weight is added to `captures/weights.csv`.
+The weight is added to `captures/weights.csv`. The scale's display is set to pounds; add
+`--unit kg` for kilograms. The server only uses Python's standard library.
 
-The scale's display is set to pounds. Add `--unit kg` for kilograms. The server only uses
-Python's standard library.
+If the server is off, the scale keeps the weigh-ins it couldn't send and uploads them after a
+later one. We've seen it do this with three.
+
+### Keep it running on a Raspberry Pi
+
+[`qardio-scale.service`](wifiServer/qardio-scale.service) runs the server all the time on Linux,
+under its own restricted account. From `wifiServer/`, with the certificate and `scale_key.txt`
+there:
+
+```sh
+sudo useradd --system --no-create-home --shell /usr/sbin/nologin qardio-scale
+sudo install -d /opt/qardio-scale
+sudo install -d -g qardio-scale -m 750 /etc/qardio-scale
+sudo install -m 644 scale_server.py scale_protocol.py /opt/qardio-scale/
+sudo install -g qardio-scale -m 640 cert.pem key.pem scale_key.txt /etc/qardio-scale/
+sudo install -m 644 qardio-scale.service /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now qardio-scale
+```
+
+Weigh-ins go to `/var/lib/qardio-scale/weights.csv`. To see what it's doing, run
+`journalctl -u qardio-scale`.
+
+The service listens on port 8444, and only for the Pi itself, because it expects
+[Caddy](https://caddyserver.com) to have port 443 and pass the scale's requests on. If nothing
+else uses port 443, the comments in the service file say what to change instead. For Caddy, add
+this to the Caddyfile:
+
+```caddyfile
+scale.example.com {
+	# Only allow devices on your own network.
+	@outside not remote_ip private_ranges
+	abort @outside
+
+	reverse_proxy https://127.0.0.1:8444 {
+		transport http {
+			# The server's homemade certificate, on this same computer.
+			tls_insecure_skip_verify
+		}
+	}
+}
+```
+
+The scale also accepts the Let's Encrypt certificate that Caddy gets by itself for a public
+domain name.
 
 ### If it doesn't work
 
 | Problem | What to check |
 | --- | --- |
-| The scale shows `EE09` | It didn't reach the server when we saw this. Check the server address and DNS record |
+| The scale shows `EE09` | It didn't reach the server when we saw this. Check the server's name, its DNS record, and that it answers on port 443 |
 | The scale shows `EE04` | It reached the server but didn't get a reply it could use. Check the server's output |
 | The server shows no connection | Some Wi-Fi setups don't pass on the scale's search for the server. Pinging the scale from the server helped here, and so should a wired server |
 

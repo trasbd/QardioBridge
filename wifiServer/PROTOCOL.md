@@ -8,7 +8,9 @@ Yolanda's own server program, `wsp_open` v1.0.17, without running it).
 
 - **Seen:** joins Wi-Fi, gets an address by DHCP, looks up
   `basex-us.getqardio.com`, then connects to port 443 with TLS 1.2.
-- **Seen:** it accepts a self-signed certificate.
+- **Seen:** it accepts a self-signed certificate, and also a Let's Encrypt one.
+- **Seen:** it always connects to port 443. With `:8444` in its server address it
+  still used 443.
 - **Seen:** it identifies itself as `esp-idf/1.0 esp32`.
 - **Seen:** it sends one request with no body:
   `GET https://basex-us.getqardio.com:443/yolanda/wsp?code=<hex> HTTP/1.0`
@@ -45,6 +47,10 @@ check byte, `EE03` = unknown message, `EE04` = server error. `EE09` isn't listed
 `26`, `22` and then `21`, all within about 10 seconds, and both saved weights
 matched its display. With no users registered, it sent user `FF` and left the
 other measurements (such as body fat) at zero.
+
+**Seen:** the scale keeps weigh-ins it couldn't send. After three failed uploads, the
+next weigh-in sent four `21` messages: the three stored ones, newest first, then the
+new one. Each had its own original time.
 
 | Scale sends | Meaning | Reply starts with |
 |---|---|---|
@@ -115,7 +121,8 @@ adds its data right after `?code=`, for example
 
 **Seen:** after we sent an address without the port and `?code=`, the scale joined
 Wi-Fi but didn't look up the server name. After we sent the corrected address, it
-connected and uploaded again.
+connected and uploaded again. The name doesn't have to be Qardio's: the scale also
+works with one of our own.
 
 ## Network note
 

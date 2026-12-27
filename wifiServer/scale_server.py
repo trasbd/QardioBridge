@@ -10,6 +10,7 @@ Uses only Python's standard library, so there is nothing to install.
 
 import argparse
 import datetime
+import os  # NEW: used to make sure a weight is really on the disk.
 import pathlib
 import re  # NEW: used to find the "code=" value in a request.
 import socket
@@ -79,7 +80,13 @@ def save_weight(message, out_dir):
     if row in saved:
         log("  WEIGHT already saved earlier")
         return
-    path.write_text(saved + row)
+    # CHANGED: was path.write_text(saved + row), which rewrote the whole file, so a
+    # power cut at that moment could have lost every weight. Now only the new
+    # line is added ("a" means append).
+    with path.open("a") as file:
+        file.write(row if path.stat().st_size else saved + row)
+        file.flush()
+        os.fsync(file.fileno())  # Wait until it is on the disk before telling the scale.
     log(f"  WEIGHT saved to {path}")
 
 
