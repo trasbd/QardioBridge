@@ -45,8 +45,8 @@ check byte, `EE03` = unknown message, `EE04` = server error. `EE09` isn't listed
 
 **Seen:** on 2026-12-26 the scale accepted these replies. In two weigh-ins it sent
 `26`, `22` and then `21`, all within about 10 seconds, and both saved weights
-matched its display. With no users registered, it sent user `FF` and left the
-other measurements (such as body fat) at zero.
+matched its display. With no users in our reply, it sent user `FF` and left the
+other measurements (such as body fat) at zero. With a user, it sent everything.
 
 **Seen:** the scale keeps weigh-ins it couldn't send. After three failed uploads, the
 next weigh-in sent four `21` messages: the three stored ones, newest first, then the
@@ -75,11 +75,87 @@ The `A6` reply:
 | 120-123 | `AABBCCDD`, a placeholder |
 | 124 | Check byte |
 
-In a weigh-in (`21`), byte 8 is the user number (`FF` = not recognised), bytes 9-15
-are the UTC time, and bytes 23-24 are the weight in hundredths of a kilogram, high
-byte first.
+### A user slot (from server, confirmed on the scale)
 
-`scale_protocol.py` implements this and `scale_server.py` uses it.
+| Bytes | Content | Example |
+|---|---|---|
+| 0 | User number, 1 to 8 | `01` |
+| 1 | `01` = female, `00` = male | `00` |
+| 2 | Height, whole centimeters | `B2` = 178 |
+| 3 | Height, tenths of a centimeter | `00` |
+| 4 | Age | `24` = 36 |
+| 5 | Always zero | `00` |
+| 6 | Body fat formula | `03` |
+| 7-8 | PIN, high byte first | `04 57` = 1111 |
+| 9-10 | Last weight in hundredths of a kilogram, high byte first | `1F E5` = 81.65 kg |
+| 11-12 | Switches, high byte first | `00 00` |
+
+**Height is not one two-byte number.** Yolanda's server splits it at the decimal point.
+**Seen:** when we sent it high byte first (`00 B2`), the scale still recognised the
+person and measured resistance and pulse, but sent zeros for BMI, body fat and
+everything else that needs a height. With the order above, it sent all of them.
+
+**Seen:** the scale asks for this list before it finishes measuring, so changes apply
+to the same weigh-in. It recognised a person whose last weight was right, but not when
+it was 2 to 5 kg off.
+
+**Switches.** Yolanda's documentation says 1 means "show". The Qardio app treats 1 as
+"off", and the scale agrees with the app:
+
+| Value | What the scale did (seen) |
+|---|---|
+| 0 | Measured and showed everything |
+| 1 | Only weighed |
+| 2 | Measured resistance and pulse, but only showed the weight |
+| 255 | Only weighed |
+
+The value 2 was only tried while the height was wrong.
+
+**Formulas.** From server, the default is 3, and it is the only one seen working. 1, 2,
+4, 5 and 6 were only tried while the height was wrong. The app adds 10 for athletes.
+
+### A weigh-in (`21`)
+
+114 bytes once decrypted. Byte 8 is the user number (`FF` = not recognised), bytes
+9-15 are the UTC time (year low byte first), and bytes 23-24 are the weight in
+hundredths of a kilogram, high byte first. **Seen:** the weight is always in
+kilograms, whatever unit the display uses.
+
+These readings are also high byte first. Divide by the last column to get the value.
+Zero means "not measured".
+
+| Bytes | Reading | Divide by |
+|---|---|---|
+| 26-27 | resistance 50khz | 1 |
+| 29-30 | resistance 500khz | 1 |
+| 32-33 | bmi | 100 |
+| 35-36 | body fat percent | 100 |
+| 38-39 | body shape | 10 |
+| 41-42 | fat free weight kg | 100 |
+| 44-45 | subcutaneous fat percent | 100 |
+| 47-48 | visceral fat level | 100 |
+| 50-51 | water percent | 100 |
+| 53-54 | skeletal muscle percent | 100 |
+| 56-57 | muscle mass kg | 100 |
+| 59-60 | bone mass kg | 100 |
+| 62-63 | protein percent | 100 |
+| 65-66 | bmr kcal | 1 |
+| 68-69 | body age | 100 |
+| 77-78 | score | 100 |
+| 80-81 | pulse | 100 |
+| 83-84 | cardiac index | 100 |
+| 112 | Formula used | 1 |
+| 113 | Check byte | |
+
+The names come from Yolanda's server program. **Seen:** with a profile that worked, they
+closely matched the results the same scale sent over Bluetooth a few minutes earlier.
+The unit of "resistance" is probably ohms.
+
+**Seen:** the scale shows its results before it sends this message, so it calculates
+them itself.
+
+`scale_protocol.py` implements this, `scale_server.py` uses it, and `scale_log.py`
+explains each message in `conversation.log`.
 
 ## Setting the server and key over Bluetooth (from app)
 
@@ -123,6 +199,37 @@ adds its data right after `?code=`, for example
 Wi-Fi but didn't look up the server name. After we sent the corrected address, it
 connected and uploaded again. The name doesn't have to be Qardio's: the scale also
 works with one of our own.
+
+## Users and results over Bluetooth (from app)
+
+**Seen:** the scale accepted all of these from `scale_register.py`, except "add user",
+which wasn't needed. A user sent only over Wi-Fi could be opened over Bluetooth with the
+same number and PIN, so both use one list. At the next weigh-in, the Wi-Fi profile
+replaced the Bluetooth one.
+
+Numbers are low byte first here, unlike most of the Wi-Fi ones.
+
+| Channel | Data | Example |
+|---|---|---|
+| `2A2B` time | The same 10 bytes as in the `A6` reply | |
+| `2A9F` open user | `02`, number, PIN | `02 01 57 04` |
+| `2A9F` add user | `01`, PIN | `01 57 04` |
+| `2A8C` sex | `01` = female, `00` = male | `00` |
+| `2A8E` height | Centimeters, two bytes | `B2 00` |
+| `2A85` birthday | Year (two bytes), month, day | `C6 07 05 14` |
+| `2A80` age | One byte | `24` |
+| `2AFF` formula | Formula, activity level | `03 00` |
+| `FFE2` switches | `13 00`, user number, switches, check byte | `13 00 01 00 14` |
+
+`2A9F` answers with `20`, the command, then the result: `01` means it worked. After "add
+user", the next byte is the new user's number.
+
+The results arrive on `2A9C` in two parts, 39 bytes in all. `BODY_READINGS` in
+`scale_register.py` lists the positions. The live weight is on `2A9D`: bytes 1-2, times
+0.05 kg.
+
+**Seen:** a weigh-in made while a laptop was connected over Bluetooth was not sent to the
+Wi-Fi server.
 
 ## Network note
 

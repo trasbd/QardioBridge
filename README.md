@@ -52,16 +52,16 @@ The numbers update during the measurement. Only the final result is saved to Hea
 
 After a weigh-in, the scale joins your Wi-Fi and sends the result to Qardio's server, which no
 longer exists. This replaces that server with one on your own computer and saves each weigh-in
-to a CSV file.
+to files you can read.
 
-It has been tested with one scale (model `BX00`, firmware `V03`). For now it saves **weight
-only**. The scale sends zeros for body fat and the rest, probably because no user is registered
-on it.
+The scale recognises up to eight people and works out their body fat, water, muscle and other
+readings itself. The server gives it the list of people and saves what it sends back. This has
+been tested with one scale (model `BX00`, firmware `V03`) and one person.
 
 > [!WARNING]
 > Setup replaces the encryption key, server address and Wi-Fi details stored on the scale. The
-> old key can't be recovered. The server also sends the scale an empty user list, which may
-> remove users saved by the Qardio app.
+> old key can't be recovered. The server also sends the scale its own list of users at every
+> weigh-in, which may replace users saved by the Qardio app.
 
 You need Python 3, a computer with Bluetooth for the setup, 2.4 GHz Wi-Fi, and a name for the
 server that your network can look up, such as a local DNS record in
@@ -94,6 +94,35 @@ server that your network can look up, such as a local DNS record in
 This creates `scale_key.txt`, which Git ignores. Keep a private backup: the server can't read
 the scale's messages without it. If you lose it, run the setup again to make a new key.
 
+### Add the people who use it
+
+The scale needs to know who is on it to measure more than weight. In `wifiServer/`, copy
+`users.example.json` to `users.json` and fill it in:
+
+```json
+[
+  {
+    "name": "Sam",
+    "sex": "male",
+    "birthday": "1990-05-20",
+    "height_in": 70,
+    "weight_lb": 180
+  }
+]
+```
+
+- For metric, use `height_cm` and `weight_kg` instead.
+- The first person is user 1 on the scale, the second is user 2, and so on. Keep them in the
+  same order, or their weigh-ins get mixed up.
+- **The weight must be close to the person's real weight**, because the scale uses it to tell
+  people apart. Being 2 to 5 kg (about 4 to 11 lb) off was too much. After the first recognised
+  weigh-in, the server uses the newest saved weight instead.
+- `name` is only for you and isn't sent to the scale.
+
+The server reads this file at every weigh-in, so changes don't need a restart. Git ignores it.
+
+For body fat, stand barefoot and stay on until the display finishes. That took about 30 seconds.
+
 ### Run the server
 
 In `wifiServer/`, make a certificate. The scale accepts one you made yourself:
@@ -109,31 +138,57 @@ means running it with `sudo`:
 python scale_server.py --cert cert.pem --key key.pem --port 443
 ```
 
-The weight is added to `captures/weights.csv`. The scale's display is set to pounds; add
-`--unit kg` for kilograms. The server only uses Python's standard library.
+Weigh-ins are saved in `captures/`, described [below](#what-gets-saved). The scale's display is
+set to pounds; add `--unit kg` for kilograms. The server only uses Python's standard library.
 
 If the server is off, the scale keeps the weigh-ins it couldn't send and uploads them after a
 later one. We've seen it do this with three.
 
+### What gets saved
+
+| In the output folder | What it holds |
+| --- | --- |
+| `weights.csv` | One row for each weigh-in |
+| `messages/` | One JSON file for each weigh-in, such as `2026-12-26_19-51-20_user1.json`. `unknown` in the name means the scale didn't recognise the person |
+| `conversation.log` | Both sides of every exchange with the scale: the hex as sent, then what it means |
+
+The CSV and JSON have the same readings, and only what the scale sent: weight, body fat, BMI,
+water, muscle, bone, protein, BMR, body age, pulse and more. A reading is empty (`null` in the
+JSON) if the scale didn't measure it. The JSON also has the scale's whole decoded message as hex.
+
+- **Weight is in kilograms**, because that is what the scale sends, whatever its display shows.
+- **`time_utc` is in UTC.** The JSON file names use the computer's own time zone.
+- In the CSV, user `255` means the scale didn't recognise the person.
+- A message the server can't read or doesn't know gets its own file in `messages/`.
+
+These files hold health data, and `conversation.log` also has each user's sex, age, height,
+weight and PIN. The encryption key is never written to them. Git ignores them in the usual
+places, but not if you choose another output folder inside the repo.
+
 ### Keep it running on a Raspberry Pi
 
 [`qardio-scale.service`](wifiServer/qardio-scale.service) runs the server all the time on Linux,
-under its own restricted account. From `wifiServer/`, with the certificate and `scale_key.txt`
-there:
+under its own restricted account. From `wifiServer/`, with the certificate, `scale_key.txt` and
+`users.json` there:
 
 ```sh
 sudo useradd --system --no-create-home --shell /usr/sbin/nologin qardio-scale
 sudo install -d /opt/qardio-scale
 sudo install -d -g qardio-scale -m 750 /etc/qardio-scale
-sudo install -m 644 scale_server.py scale_protocol.py /opt/qardio-scale/
-sudo install -g qardio-scale -m 640 cert.pem key.pem scale_key.txt /etc/qardio-scale/
+sudo install -m 644 scale_server.py scale_protocol.py scale_users.py scale_log.py /opt/qardio-scale/
+sudo install -g qardio-scale -m 640 cert.pem key.pem scale_key.txt users.json /etc/qardio-scale/
 sudo install -m 644 qardio-scale.service /etc/systemd/system/
 sudo systemctl daemon-reload
 sudo systemctl enable --now qardio-scale
 ```
 
-Weigh-ins go to `/var/lib/qardio-scale/weights.csv`. To see what it's doing, run
-`journalctl -u qardio-scale`.
+Weigh-ins go to `/var/lib/qardio-scale/`, which needs `sudo` to read. To change the users later,
+edit `/etc/qardio-scale/users.json`. To see what the server is doing, run
+`journalctl -u qardio-scale`, or watch the conversation with the scale:
+
+```sh
+sudo tail -F /var/lib/qardio-scale/conversation.log
+```
 
 The service listens on port 8444, and only for the Pi itself, because it expects
 [Caddy](https://caddyserver.com) to have port 443 and pass the scale's requests on. If nothing
@@ -163,8 +218,26 @@ domain name.
 | Problem | What to check |
 | --- | --- |
 | The scale shows `EE09` | It didn't reach the server when we saw this. Check the server's name, its DNS record, and that it answers on port 443 |
-| The scale shows `EE04` | It reached the server but didn't get a reply it could use. Check the server's output |
+| The scale shows `EE04` | It reached the server but didn't get a reply it could use. Check the server's output, which also reports mistakes in `users.json` |
+| Weigh-ins are saved as user `255` | The scale didn't recognise the person. Check that their weight in `users.json` is close to their real one |
+| There is no body fat | Check that the person was recognised, was barefoot, and stayed on until the display finished |
 | The server shows no connection | Some Wi-Fi setups don't pass on the scale's search for the server. Pinging the scale from the server helped here, and so should a wired server |
+
+### Check the scale over Bluetooth
+
+You don't need this for normal use. `scale_register.py` sends one person's profile over Bluetooth,
+like the Qardio app did, then prints the results the scale calculates. It helped find a mistake
+in the Wi-Fi profile, because the two could be compared.
+
+```sh
+python scale_register.py            # Show the messages, but send nothing.
+python scale_register.py --apply    # Send them, then listen to a weigh-in.
+```
+
+It needs Bleak and reads `users.json`. Use `--user 2` for the second person, or
+`--from-server NAME` to read the file from your server with `ssh`. It never deletes users or
+resets the scale, but it adds a user if the scale doesn't know that number and PIN. A weigh-in
+made while it is connected may not reach the server.
 
 The message formats are in [`PROTOCOL.md`](wifiServer/PROTOCOL.md).
 
