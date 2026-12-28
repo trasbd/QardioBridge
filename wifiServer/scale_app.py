@@ -3,7 +3,7 @@
 scale_server.py passes every request whose address starts with /app/ to respond().
 There is one address:
 
-    GET /app/weigh-ins?after=12
+    GET /app/weigh-ins?since=2026-12-27T10:05:09Z
     Authorization: Bearer <the person's app_token from users.json>
 
 The reply is JSON with that person's weigh-ins. PROTOCOL.md has an example.
@@ -11,6 +11,7 @@ This file only reads weights.csv and users.json; it never changes them.
 """
 
 import csv
+import datetime  # NEW: compares the times of weigh-ins.
 import hmac
 import json
 import urllib.parse
@@ -74,20 +75,33 @@ def _find_person(users_path, token):
     return None
 
 
-def _read_weigh_ins(weights_path, user, after):
-    """Return one person's rows of weights.csv after a position, and the last position."""
+# NEW: this whole function. It reads the time in a request.
+def _parse_since(text):
+    """Turn "2026-12-27T10:05:09Z" or "2026-12-27" into a time. Raises ValueError if it is neither."""
+    # Python versions before 3.11 do not understand the "Z", which means UTC.
+    since = datetime.datetime.fromisoformat(text.replace("Z", "+00:00"))
+    # A time without a time zone cannot be compared with one that has it, so UTC is
+    # assumed. A date without a time means midnight at the start of that day.
+    return since if since.tzinfo else since.replace(tzinfo=datetime.timezone.utc)
+
+
+# CHANGED: was "after", a position in the file. "since" is a time, or None for every
+# weigh-in. Only the list is returned now, because there is no position to send back.
+def _read_weigh_ins(weights_path, user, since):
+    """Return one person's rows of weights.csv from a time onwards."""
     if not weights_path.exists():
-        return [], 0
+        return []
     with weights_path.open(newline="", encoding="utf-8") as file:
         rows = list(csv.DictReader(file))
-    # A position past the end means that the file was replaced by a shorter one.
-    # Everything is then sent again. The fixed IDs let the app avoid duplicates.
-    if after > len(rows):
-        after = 0
 
     weigh_ins = []
-    for row in rows[after:]:
+    # CHANGED: was rows[after:], which skipped rows by position. Every row is now looked
+    # at, because a late upload can put an older weigh-in below a newer one.
+    for row in rows:
         if row["user"] != str(user):
+            continue
+        # NEW: skips weigh-ins from before "since". One at exactly that time is sent.
+        if since and datetime.datetime.fromisoformat(row["time_utc"]) < since:
             continue
         # "2026-12-27T01:51:20+00:00" becomes "20261227T015120Z". The same weigh-in
         # always gets the same ID, which Health Connect can use to replace a
@@ -101,7 +115,7 @@ def _read_weigh_ins(weights_path, user, after):
                 # such as "81.65" into a number, and an empty cell becomes null.
                 weigh_in["weight_kg" if name == "kg" else name] = json.loads(text) if text else None
         weigh_ins.append(weigh_in)
-    return weigh_ins, len(rows)
+    return weigh_ins
 
 
 def respond(request, users_path, weights_path):
@@ -124,17 +138,21 @@ def respond(request, users_path, weights_path):
     if method != "GET":
         return _reply(405, {"error": "only GET is supported"}), "replied 405 (not GET)"
 
-    # parse_qs turns "after=12" into {"after": ["12"]}: a list, because a name may
-    # be given more than once. The last one is used.
+    # CHANGED: the example was "after=12".
+    # parse_qs turns "since=2026-12-27" into {"since": ["2026-12-27"]}: a list, because
+    # a name may be given more than once. The last one is used.
     query = urllib.parse.parse_qs(address.query, keep_blank_values=True)
-    after = query.get("after", ["0"])[-1]
-    # isascii is needed because isdigit also accepts digits such as "²", and the
-    # length limit keeps int() away from absurdly long numbers.
-    if not (after.isascii() and after.isdigit() and len(after) <= 9):
-        return _reply(400, {"error": "after must be a whole number"}), "replied 400 (bad after)"
+    # CHANGED: was "after", which had to be a whole number. Without "since", every
+    # weigh-in is sent.
+    try:
+        since = _parse_since(query["since"][-1]) if "since" in query else None
+    except ValueError:
+        error = "since must be a time such as 2026-12-27T10:05:09Z"
+        return _reply(400, {"error": error}), "replied 400 (bad since)"
 
-    weigh_ins, last = _read_weigh_ins(weights_path, number, int(after))
-    content = {"user": number, "name": name, "weigh_ins": weigh_ins, "next_after": last}
+    weigh_ins = _read_weigh_ins(weights_path, number, since)
+    # CHANGED: "next_after" is gone, because positions are no longer used.
+    content = {"user": number, "name": name, "weigh_ins": weigh_ins}
     return _reply(200, content), f"sent {len(weigh_ins)} weigh-ins to user {number}'s app"
 
 

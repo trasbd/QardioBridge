@@ -162,7 +162,7 @@ explains each message in `conversation.log`.
 This part was designed for this project and has nothing to do with Qardio or Yolanda.
 `scale_app.py` implements it, on the same address and port as the scale's uploads.
 
-    GET /app/weigh-ins?after=3 HTTP/1.1
+    GET /app/weigh-ins?since=2026-12-27T00:00:00Z HTTP/1.1
     Host: scale.example.com
     Authorization: Bearer <app_token>
 
@@ -180,29 +180,27 @@ The reply, shortened here, has one entry for each of that person's weigh-ins:
       "body_fat_percent": 20.5,
       "pulse": null
     }
-  ],
-  "next_after": 4
+  ]
 }
 ```
 
 An entry has every reading in the weigh-in table above, under the same names as in the
 JSON files. `null` means "not measured".
 
-**Asking only for new weigh-ins.** `after` is a position in `weights.csv`, not a time. The
-app saves `next_after` once it has stored the weigh-ins, then sends it as `after` the next
-time. Without `after`, everything is sent. A time would not be safe, because the scale can
-upload an older weigh-in after a newer one. `next_after` counts everyone's rows, so it can
-grow by more than the number of entries received.
+**Asking only for new weigh-ins.** `since` is compared with `time_utc` in `weights.csv`.
+Weigh-ins at or after that time are sent; without `since`, everything is sent. The time is
+written as `2026-12-27T10:05:09Z`. A date alone, such as `2026-12-27`, means midnight UTC.
+The `Z` form is needed because a `+` in a web address is read as a space.
 
-If `after` is past the end of the file, everything is sent again. If rows are removed from
-`weights.csv` by hand, a request without `after` is needed to be sure that nothing is missed.
+The scale can upload an older weigh-in after a newer one. A request should therefore use a
+time a few days before the newest weigh-in already received, so that late uploads are included.
 
 **Avoiding duplicates.** The same weigh-in always has the same `id`.
 
 | Status | Meaning |
 |---|---|
 | 200 | The weigh-ins are in the reply; the list may be empty |
-| 400 | `after` is not a whole number |
+| 400 | `since` is not a valid time |
 | 401 | The token is missing or wrong |
 | 404 | Unknown address |
 | 405 | Not a `GET` request |
