@@ -52,7 +52,7 @@ class HealthConnectService(
 
     // An ID made from the time, like RingBridge uses. Saving the same ID twice replaces the
     // record instead of adding another.
-    fun metadata(device:Device, kind: String, time: Instant) =
+    fun metadata(device: Device, kind: String, time: Instant) =
         Metadata.autoRecorded(device, "qardiobridge-$kind-${time.toEpochMilli()}")
 
     // NEW: this description.
@@ -60,15 +60,20 @@ class HealthConnectService(
      * Saves the weight, then each other reading. Throws [HealthConnectWriteException] if the weight
      * could not be saved. A failure of any other reading is only logged.
      */
-    suspend fun write(reading: WeighIn, manufacturer:String = "Unknown", model:String = "Unknown")
-    {
+    suspend fun write(
+        reading: WeighIn,
+        manufacturer: String = "Unknown",
+        model: String = "Unknown"
+    ) {
         // The scale is always located at home. I guess we can have the pi tell us the scales assumed location?
         val offset = ZoneId.of("America/Chicago").rules.getOffset(reading.time)
 
-        fun metadata(kind:String) = metadata(Device(Device.TYPE_SCALE, manufacturer, model), kind, reading.time)
+        fun metadata(kind: String) =
+            metadata(Device(Device.TYPE_SCALE, manufacturer, model), kind, reading.time)
 
-        save("weight")
-        {
+        val records = mutableListOf<Record>()
+
+        records.add(
             WeightRecord(
                 time = reading.time,
                 zoneOffset = offset,
@@ -76,94 +81,97 @@ class HealthConnectService(
                 weight = Mass.kilograms(reading.weightKg)
 
             )
-        }
+        )
+
         reading.readings.forEach { (name, value) ->
-            try {
-                if (value > 0.0) {
-                    val meta = metadata(name)
-                    when (name) {
-                        "body_fat_percent" -> {
-                            save(name)
-                            {
-                                BodyFatRecord(
-                                    time = reading.time,
-                                    zoneOffset = offset,
-                                    metadata = meta,
-                                    percentage = Percentage(value)
-                                )
-                            }
-                        }
 
-                        "fat_free_weight_kg" -> save(name) {
-                            LeanBodyMassRecord(
+            if (value > 0.0) {
+                val meta = metadata(name)
+                when (name) {
+                    "body_fat_percent" -> {
+                        records.add(
+                            BodyFatRecord(
                                 time = reading.time,
-                                offset,
+                                zoneOffset = offset,
                                 metadata = meta,
-                                mass = Mass.kilograms(value)
+                                percentage = Percentage(value)
                             )
-                        }
-
-                        "bone_mass_kg" -> save(name) {
-                            BoneMassRecord(
-                                reading.time,
-                                offset,
-                                Mass.kilograms(value),
-                                meta
-                            )
-                        }
-
-                        "water_percent" -> save(name) {
-                            BodyWaterMassRecord(
-                                reading.time,
-                                offset,
-                                Mass.kilograms(reading.weightKg * value / 100.0),
-                                meta
-                            )
-                        }
-
-                        "bmr_kcal" -> save(name) {
-                            BasalMetabolicRateRecord(
-                                reading.time,
-                                offset,
-                                Power.kilocaloriesPerDay(value),
-                                meta
-                            )
-                        }
-
-                        "pulse" -> save(name) {
-                            HeartRateRecord(
-                                startTime = reading.time,
-                                startZoneOffset = offset,
-                                endTime = reading.time,
-                                endZoneOffset = offset,
-                                samples = listOf(
-                                    HeartRateRecord.Sample(
-                                        reading.time,
-                                        // CHANGED: was toLong(), which cuts off the decimals, so
-                                        // 72.6 became 72. This rounds it to 73.
-                                        value.roundToLong()
-                                    )
-                                ),
-                                metadata = meta
-                            )
-                        }
-
-                        // NEW: does nothing for these. They used to reach "else" and add a line to
-                        // the log for each reading in every weigh-in.
-                        in NOT_SAVED -> Unit
-
-                        // CHANGED: was an info message for every reading without a record type. Now
-                        // only a name missing from both lists gets here, such as one added to the
-                        // server later or misspelled, so it is a warning.
-                        else -> logger.w(TAG, "Unknown reading from the scale, not saved: $name")
+                        )
                     }
+
+                    "fat_free_weight_kg" -> records.add(
+                        LeanBodyMassRecord(
+                            time = reading.time,
+                            offset,
+                            metadata = meta,
+                            mass = Mass.kilograms(value)
+                        )
+                    )
+
+                    "bone_mass_kg" -> records.add(
+                        BoneMassRecord(
+                            reading.time,
+                            offset,
+                            Mass.kilograms(value),
+                            meta
+                        )
+                    )
+
+                    "water_percent" -> records.add(
+                        BodyWaterMassRecord(
+                            reading.time,
+                            offset,
+                            Mass.kilograms(reading.weightKg * value / 100.0),
+                            meta
+                        )
+                    )
+
+                    "bmr_kcal" -> records.add(
+                        BasalMetabolicRateRecord(
+                            reading.time,
+                            offset,
+                            Power.kilocaloriesPerDay(value),
+                            meta
+                        )
+                    )
+
+                    "pulse" -> records.add(
+                        HeartRateRecord(
+                            startTime = reading.time,
+                            startZoneOffset = offset,
+                            endTime = reading.time,
+                            endZoneOffset = offset,
+                            samples = listOf(
+                                HeartRateRecord.Sample(
+                                    reading.time,
+                                    // CHANGED: was toLong(), which cuts off the decimals, so
+                                    // 72.6 became 72. This rounds it to 73.
+                                    value.roundToLong()
+                                )
+                            ),
+                            metadata = meta
+                        )
+                    )
+
+                    // NEW: does nothing for these. They used to reach "else" and add a line to
+                    // the log for each reading in every weigh-in.
+                    in NOT_SAVED -> Unit
+
+                    // CHANGED: was an info message for every reading without a record type. Now
+                    // only a name missing from both lists gets here, such as one added to the
+                    // server later or misspelled, so it is a warning.
+                    else -> logger.w(TAG, "Unknown reading from the scale, not saved: $name")
                 }
             }
-            catch (_: HealthConnectWriteException) {
-                // NEW: this comment. save() has already logged it, and the other readings are still tried.
-            }
-
         }
+
+        try {
+            save("weight") { records }
+        } catch (_: HealthConnectWriteException) {
+            // NEW: this comment. save() has already logged it, and the other readings are still tried.
+        }
+
+
     }
 
     /**
@@ -183,7 +191,7 @@ class HealthConnectService(
             BloodPressureRecord(
                 time = now,
                 zoneOffset = offset,
-                metadata = metadata(device,"bp", now),
+                metadata = metadata(device, "bp", now),
                 systolic = Pressure.millimetersOfMercury(reading.systolic.toDouble()),
                 diastolic = Pressure.millimetersOfMercury(reading.diastolic.toDouble())
             )
@@ -201,7 +209,7 @@ class HealthConnectService(
                     endTime = now,
                     endZoneOffset = offset,
                     samples = listOf(HeartRateRecord.Sample(now, reading.pulse.toLong())),
-                    metadata = metadata(device,"hr", now)
+                    metadata = metadata(device, "hr", now)
                 )
             }
         } catch (_: HealthConnectWriteException) {
@@ -226,8 +234,7 @@ class HealthConnectService(
         }
     }
 
-    suspend fun readLastWeight(): WeightRecord?
-    {
+    suspend fun readLastWeight(): WeightRecord? {
         val request = ReadRecordsRequest<WeightRecord>(
             timeRangeFilter = TimeRangeFilter.before(Instant.now()),
             dataOriginFilter = setOf(DataOrigin(BuildConfig.APPLICATION_ID)),
