@@ -173,6 +173,38 @@ These files hold health data, and `conversation.log` also has each user's sex, a
 weight and PIN. The encryption key is never written to them. Git ignores them in the usual
 places, but not if another output folder inside the repository is chosen.
 
+### Give weigh-ins to the app
+
+The server can also send each person's saved weigh-ins to a phone. The Android app does not use
+this yet.
+
+Access needs a secret token, one for each person. Make one:
+
+```sh
+python -c "import secrets; print(secrets.token_urlsafe(32))"
+```
+
+Add it to that person's entry in `users.json`, as one more line:
+
+```json
+"app_token": "the token from the command above"
+```
+
+A token shorter than 32 characters is ignored, and a person without one has no access. The token is
+never sent to the scale. To check that it works, replace the server's name and the token here:
+
+```sh
+curl -H "Authorization: Bearer TOKEN" "https://scale.example.com/app/weigh-ins"
+```
+
+- Each token gives only that person's weigh-ins. Weigh-ins saved as user `255` are never sent.
+- Changing the order of the people in `users.json` also changes whose weigh-ins a token gives.
+- This expects a certificate that phones trust, such as the one Caddy gets
+  [below](#keep-it-running-on-a-raspberry-pi). Android and `curl` refuse the self-signed one by
+  default.
+
+The request and reply are described in [`PROTOCOL.md`](wifiServer/PROTOCOL.md#weigh-ins-for-the-app).
+
 ### Keep it running on a Raspberry Pi
 
 [`qardio-scale.service`](wifiServer/qardio-scale.service) runs the server all the time on Linux,
@@ -183,7 +215,7 @@ under its own restricted account. From `wifiServer/`, with the certificate, `sca
 sudo useradd --system --no-create-home --shell /usr/sbin/nologin qardio-scale
 sudo install -d /opt/qardio-scale
 sudo install -d -g qardio-scale -m 750 /etc/qardio-scale
-sudo install -m 644 scale_server.py scale_protocol.py scale_users.py scale_log.py /opt/qardio-scale/
+sudo install -m 644 scale_server.py scale_app.py scale_protocol.py scale_users.py scale_log.py /opt/qardio-scale/
 sudo install -g qardio-scale -m 640 cert.pem key.pem scale_key.txt users.json /etc/qardio-scale/
 sudo install -m 644 qardio-scale.service /etc/systemd/system/
 sudo systemctl daemon-reload

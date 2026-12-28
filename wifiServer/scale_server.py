@@ -6,12 +6,15 @@ output folder, weights.csv gets one row of readings for each weigh-in, and
 the messages folder gets a file with everything the scale sent about it.
 conversation.log shows both sides of every exchange, raw and decoded.
 
+It also gives the saved weigh-ins to the Android app, through scale_app.py.
+
 Usage: python scale_server.py --cert cert.pem --key key.pem [--port 8444]
 Uses only Python's standard library, so there is nothing to install.
 """
 
 # CHANGED: the description above. It said the server saves exactly what the scale
 # sends and only mentioned weights.csv. It now describes the readable files.
+# NEW: the sentence above about the Android app.
 
 import argparse
 import datetime
@@ -22,6 +25,7 @@ import re  # NEW: used to find the "code=" value in a request.
 import socket
 import ssl
 
+import scale_app  # NEW: a file of this project, which answers the Android app.
 import scale_log  # NEW: our own file, which explains messages for conversation.log.
 import scale_protocol  # NEW: our own file, which decodes messages and builds replies.
 import scale_users  # NEW: our own file, which reads users.json.
@@ -219,6 +223,20 @@ def handle(raw_conn, address, context, out_dir, scale_key, unit, users_path):
         log(f"  RECEIVED {len(data)} bytes")
 
         first_line = data.split(b"\r\n", 1)[0]
+        # NEW: requests from the Android app. They are handled before the scale's
+        # replies below, which are unchanged. Requests are answered one at a time, so
+        # reading weights.csv here can never overlap with a weigh-in being saved.
+        if scale_app.is_app_request(first_line):
+            try:
+                reply, summary = scale_app.respond(data, users_path, out_dir / "weights.csv")
+            # "Exception" covers nearly every kind of error. A problem with the app's
+            # request must never stop the server, because the scale needs it too.
+            except Exception as error:
+                reply, summary = scale_app.failure(), f"COULD NOT ANSWER THE APP: {error!r}"
+            conn.sendall(reply)
+            log(f"  {summary}")
+            return
+
         # NEW: only the upload address gets "200 OK"; anything else gets "404 Not
         # Found". Before, every request got 200, which a firmware update check
         # could have mistaken for an update.

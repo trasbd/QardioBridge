@@ -11,6 +11,9 @@ import datetime
 import json
 
 MAX_USERS = 8
+# NEW: the shortest app_token that is accepted. It stops an empty value, or a
+# placeholder that was never replaced, from working as a password.
+MIN_TOKEN_LENGTH = 32
 
 
 def _number(person, metric, us, factor):
@@ -48,6 +51,25 @@ def load(path, weights_path, today=None):
     if not path.exists():
         return []
     return parse(path.read_text(encoding="utf-8"), _last_weights(weights_path), today)
+
+
+# NEW: this whole function, used by scale_app.py. It is separate from parse() so
+# that a mistake in someone's token never stops the scale from getting its users,
+# and a mistake in a height or birthday never locks the app out.
+def app_tokens(path):
+    """Return (user number, token, name) for each person who has a usable app_token."""
+    if not path.exists():
+        return []
+    people = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(people, list):
+        raise ValueError("it must be a list of people")
+    found = []
+    # The numbering is the same as in parse(): the first person is user 1.
+    for number, person in enumerate(people, start=1):
+        token = person.get("app_token") if isinstance(person, dict) else None
+        if isinstance(token, str) and len(token) >= MIN_TOKEN_LENGTH:
+            found.append((number, token, person.get("name")))
+    return found
 
 
 def parse(text, last_weights=None, today=None):

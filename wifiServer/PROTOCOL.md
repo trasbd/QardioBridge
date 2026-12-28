@@ -157,6 +157,59 @@ them itself.
 `scale_protocol.py` implements this, `scale_server.py` uses it, and `scale_log.py`
 explains each message in `conversation.log`.
 
+## Weigh-ins for the app
+
+This part was designed for this project and has nothing to do with Qardio or Yolanda.
+`scale_app.py` implements it, on the same address and port as the scale's uploads.
+
+    GET /app/weigh-ins?after=3 HTTP/1.1
+    Host: scale.example.com
+    Authorization: Bearer <app_token>
+
+The reply, shortened here, has one entry for each of that person's weigh-ins:
+
+```json
+{
+  "user": 1,
+  "name": "Sam",
+  "weigh_ins": [
+    {
+      "id": "20261227T100509Z-user1",
+      "time_utc": "2026-12-27T10:05:09+00:00",
+      "weight_kg": 81.65,
+      "body_fat_percent": 20.5,
+      "pulse": null
+    }
+  ],
+  "next_after": 4
+}
+```
+
+An entry has every reading in the weigh-in table above, under the same names as in the
+JSON files. `null` means "not measured".
+
+**Asking only for new weigh-ins.** `after` is a position in `weights.csv`, not a time. The
+app saves `next_after` once it has stored the weigh-ins, then sends it as `after` the next
+time. Without `after`, everything is sent. A time would not be safe, because the scale can
+upload an older weigh-in after a newer one. `next_after` counts everyone's rows, so it can
+grow by more than the number of entries received.
+
+If `after` is past the end of the file, everything is sent again. If rows are removed from
+`weights.csv` by hand, a request without `after` is needed to be sure that nothing is missed.
+
+**Avoiding duplicates.** The same weigh-in always has the same `id`.
+
+| Status | Meaning |
+|---|---|
+| 200 | The weigh-ins are in the reply; the list may be empty |
+| 400 | `after` is not a whole number |
+| 401 | The token is missing or wrong |
+| 404 | Unknown address |
+| 405 | Not a `GET` request |
+| 500 | The server had a problem; its log says which |
+
+Errors are JSON too, such as `{"error": "missing or wrong token"}`.
+
 ## Setting the server and key over Bluetooth (from app)
 
 During setup, the app downloaded `serverURL`, `OTAURL` and `secretKey` from
