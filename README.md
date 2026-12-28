@@ -65,9 +65,13 @@ This needs the Wi-Fi server [on a Raspberry Pi](#keep-it-running-on-a-raspberry-
    and the token, then tap **Save**.
 2. Tap **Get Weight**. The phone must be on the same network as the server.
 
-The card shows the newest weigh-in, its time, and the readings the scale measured. Weigh-ins are not
-saved on the phone or to Health Connect, so the card is empty again after the app is restarted.
-Every weigh-in stays on the server.
+The card shows the newest weigh-in, its time, and the readings the scale measured. It is empty again
+after the app is restarted.
+
+Each weigh-in is saved to Health Connect: weight, body fat, lean mass, bone mass, water, BMR and
+pulse. The first time, this includes every earlier weigh-in on the server. After that, only
+weigh-ins from a week before the newest saved one are requested. Every weigh-in also stays on the
+server.
 
 The token is stored where other apps cannot read it, and is excluded from cloud backups.
 

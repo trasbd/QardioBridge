@@ -15,7 +15,9 @@ import androidx.health.connect.client.records.WeightRecord
 import com.trasbd.lib.ILogger
 import com.trasbd.lib.permission.HealthConnectPermissionModel
 
-// Replaces the permission half of HealthConnectHelper. The two permissions are the same as before.
+// CHANGED: this comment said that there are two permissions, the same as before.
+// Replaces the permission half of HealthConnectHelper. Each permission here must also be in
+// AndroidManifest.xml, or Android does not grant it.
 class HealthConnectPermission(
     context: Context,
     client: HealthConnectClient,
@@ -28,6 +30,8 @@ class HealthConnectPermission(
         HealthPermission.getWritePermission<BloodPressureRecord>(),
         HealthPermission.getWritePermission<HeartRateRecord>(),
 
+        // NEW: this comment. The rest are for the scale, which also uses the heart rate above for the
+        // pulse. Reading the weight is needed to find the newest one that was already saved.
         HealthPermission.getWritePermission<WeightRecord>(),
         HealthPermission.getReadPermission<WeightRecord>(),
         HealthPermission.getWritePermission<BodyFatRecord>(),

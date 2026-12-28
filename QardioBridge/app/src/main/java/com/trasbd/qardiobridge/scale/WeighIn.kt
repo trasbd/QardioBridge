@@ -12,7 +12,9 @@ import java.time.OffsetDateTime
  * that nothing the scale sends is lost, even readings the app does not show.
  */
 data class WeighIn(
-    val id: String, // Always the same for the same weigh-in, so it can be used to find duplicates
+    // CHANGED: this comment said that the ID can be used to find duplicates. Nothing in the app uses it
+    // now, because HealthConnectService makes its own IDs from the time.
+    val id: String, // Always the same for the same weigh-in
     val time: Instant,
     val weightKg: Double,
     val readings: Map<String, Double>

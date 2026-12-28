@@ -29,9 +29,11 @@ import java.time.Instant
 import java.time.ZoneId
 import kotlin.math.roundToLong // NEW: rounds the pulse
 
+// CHANGED: this description only mentioned saving.
 /**
- * Saves readings to Health Connect. This replaces postBPResults in HealthConnectHelper. The
- * permission half of that class is now HealthConnectPermission.
+ * Saves readings from the cuff and the scale to Health Connect, and reads back the newest weight.
+ * This replaces postBPResults in HealthConnectHelper. The permission half of that class is now
+ * HealthConnectPermission.
  */
 class HealthConnectService(
     private val client: HealthConnectClient,
@@ -55,10 +57,11 @@ class HealthConnectService(
     fun metadata(device: Device, kind: String, time: Instant) =
         Metadata.autoRecorded(device, "qardiobridge-$kind-${time.toEpochMilli()}")
 
-    // NEW: this description.
+    // CHANGED: this description. The weight was saved first, and the other readings one at a time.
     /**
-     * Saves the weight, then each other reading. Throws [HealthConnectWriteException] if the weight
-     * could not be saved. A failure of any other reading is only logged.
+     * Saves the weight and the other readings together, so either all of them are saved or none.
+     * Throws [HealthConnectWriteException] if that fails. A reading with a value that Health Connect
+     * does not allow is logged and left out.
      */
     suspend fun write(
         reading: WeighIn,
@@ -71,6 +74,8 @@ class HealthConnectService(
         fun metadata(kind: String) =
             metadata(Device(Device.TYPE_SCALE, manufacturer, model), kind, reading.time)
 
+        // NEW: this comment. Everything from one weigh-in is collected here, then saved in one request
+        // at the end. Record is the type that all the kinds of record below have in common.
         val records = mutableListOf<Record>()
 
         records.add(
@@ -84,94 +89,95 @@ class HealthConnectService(
         )
 
         reading.readings.forEach { (name, value) ->
+            // NEW: this try. A record checks its value when it is created, which now happens here and
+            // no longer inside save(). Without this, one impossible value, such as a pulse of 500,
+            // would stop the whole weigh-in from being saved.
+            try {
+                if (value > 0.0) {
+                    val meta = metadata(name)
+                    when (name) {
+                        "body_fat_percent" -> {
+                            records.add(
+                                BodyFatRecord(
+                                    time = reading.time,
+                                    zoneOffset = offset,
+                                    metadata = meta,
+                                    percentage = Percentage(value)
+                                )
+                            )
+                        }
 
-            if (value > 0.0) {
-                val meta = metadata(name)
-                when (name) {
-                    "body_fat_percent" -> {
-                        records.add(
-                            BodyFatRecord(
+                        "fat_free_weight_kg" -> records.add(
+                            LeanBodyMassRecord(
                                 time = reading.time,
-                                zoneOffset = offset,
+                                offset,
                                 metadata = meta,
-                                percentage = Percentage(value)
+                                mass = Mass.kilograms(value)
                             )
                         )
+
+                        "bone_mass_kg" -> records.add(
+                            BoneMassRecord(
+                                reading.time,
+                                offset,
+                                Mass.kilograms(value),
+                                meta
+                            )
+                        )
+
+                        "water_percent" -> records.add(
+                            BodyWaterMassRecord(
+                                reading.time,
+                                offset,
+                                Mass.kilograms(reading.weightKg * value / 100.0),
+                                meta
+                            )
+                        )
+
+                        "bmr_kcal" -> records.add(
+                            BasalMetabolicRateRecord(
+                                reading.time,
+                                offset,
+                                Power.kilocaloriesPerDay(value),
+                                meta
+                            )
+                        )
+
+                        "pulse" -> records.add(
+                            HeartRateRecord(
+                                startTime = reading.time,
+                                startZoneOffset = offset,
+                                endTime = reading.time,
+                                endZoneOffset = offset,
+                                samples = listOf(
+                                    HeartRateRecord.Sample(
+                                        reading.time,
+                                        // CHANGED: was toLong(), which cuts off the decimals, so
+                                        // 72.6 became 72. This rounds it to 73.
+                                        value.roundToLong()
+                                    )
+                                ),
+                                metadata = meta
+                            )
+                        )
+
+                        // NEW: does nothing for these. They used to reach "else" and add a line to
+                        // the log for each reading in every weigh-in.
+                        in NOT_SAVED -> Unit
+
+                        // CHANGED: was an info message for every reading without a record type. Now
+                        // only a name missing from both lists gets here, such as one added to the
+                        // server later or misspelled, so it is a warning.
+                        else -> logger.w(TAG, "Unknown reading from the scale, not saved: $name")
                     }
-
-                    "fat_free_weight_kg" -> records.add(
-                        LeanBodyMassRecord(
-                            time = reading.time,
-                            offset,
-                            metadata = meta,
-                            mass = Mass.kilograms(value)
-                        )
-                    )
-
-                    "bone_mass_kg" -> records.add(
-                        BoneMassRecord(
-                            reading.time,
-                            offset,
-                            Mass.kilograms(value),
-                            meta
-                        )
-                    )
-
-                    "water_percent" -> records.add(
-                        BodyWaterMassRecord(
-                            reading.time,
-                            offset,
-                            Mass.kilograms(reading.weightKg * value / 100.0),
-                            meta
-                        )
-                    )
-
-                    "bmr_kcal" -> records.add(
-                        BasalMetabolicRateRecord(
-                            reading.time,
-                            offset,
-                            Power.kilocaloriesPerDay(value),
-                            meta
-                        )
-                    )
-
-                    "pulse" -> records.add(
-                        HeartRateRecord(
-                            startTime = reading.time,
-                            startZoneOffset = offset,
-                            endTime = reading.time,
-                            endZoneOffset = offset,
-                            samples = listOf(
-                                HeartRateRecord.Sample(
-                                    reading.time,
-                                    // CHANGED: was toLong(), which cuts off the decimals, so
-                                    // 72.6 became 72. This rounds it to 73.
-                                    value.roundToLong()
-                                )
-                            ),
-                            metadata = meta
-                        )
-                    )
-
-                    // NEW: does nothing for these. They used to reach "else" and add a line to
-                    // the log for each reading in every weigh-in.
-                    in NOT_SAVED -> Unit
-
-                    // CHANGED: was an info message for every reading without a record type. Now
-                    // only a name missing from both lists gets here, such as one added to the
-                    // server later or misspelled, so it is a warning.
-                    else -> logger.w(TAG, "Unknown reading from the scale, not saved: $name")
                 }
+            } catch (e: IllegalArgumentException) {
+                logger.e(TAG, "❌ Skipped $name, because its value is not allowed", e)
             }
         }
 
-        try {
-            save("weight") { records }
-        } catch (_: HealthConnectWriteException) {
-            // NEW: this comment. save() has already logged it, and the other readings are still tried.
-        }
-
-
+        // CHANGED: the try around this is gone, so the caller finds out if the weigh-in was not saved.
+        save("weigh-in") { records }
     }
 
     /**
@@ -187,13 +193,16 @@ class HealthConnectService(
 
 
 
+        // CHANGED: listOf() was added here and for the heart rate below, because save() now takes a list.
         save("blood pressure") {
-            BloodPressureRecord(
-                time = now,
-                zoneOffset = offset,
-                metadata = metadata(device, "bp", now),
-                systolic = Pressure.millimetersOfMercury(reading.systolic.toDouble()),
-                diastolic = Pressure.millimetersOfMercury(reading.diastolic.toDouble())
+            listOf(
+                BloodPressureRecord(
+                    time = now,
+                    zoneOffset = offset,
+                    metadata = metadata(device, "bp", now),
+                    systolic = Pressure.millimetersOfMercury(reading.systolic.toDouble()),
+                    diastolic = Pressure.millimetersOfMercury(reading.diastolic.toDouble())
+                )
             )
         }
 
@@ -203,13 +212,15 @@ class HealthConnectService(
         }
         try {
             save("heart rate") {
-                HeartRateRecord(
-                    startTime = now,
-                    startZoneOffset = offset,
-                    endTime = now,
-                    endZoneOffset = offset,
-                    samples = listOf(HeartRateRecord.Sample(now, reading.pulse.toLong())),
-                    metadata = metadata(device, "hr", now)
+                listOf(
+                    HeartRateRecord(
+                        startTime = now,
+                        startZoneOffset = offset,
+                        endTime = now,
+                        endZoneOffset = offset,
+                        samples = listOf(HeartRateRecord.Sample(now, reading.pulse.toLong())),
+                        metadata = metadata(device, "hr", now)
+                    )
                 )
             }
         } catch (_: HealthConnectWriteException) {
@@ -217,11 +228,13 @@ class HealthConnectService(
         }
     }
 
-    // The { } block builds the record, and only runs when save() calls record(). That puts it
+    // CHANGED: "record" was a single record. It is now a list, sent in one request, and Health Connect
+    // saves either all of it or nothing.
+    // The { } block builds the records, and only runs when save() calls records(). That puts it
     // inside the try, because building a record with a value Health Connect refuses is an error too.
-    private suspend fun save(name: String, record: () -> Record) {
+    private suspend fun save(name: String, records: () -> List<Record>) {
         try {
-            client.insertRecords(listOf(record()))
+            client.insertRecords(records())
             logger.i(TAG, "✅ Saved $name")
         } catch (e: CancellationException) {
             throw e // Not a failure: the app is stopping this coroutine
@@ -234,12 +247,18 @@ class HealthConnectService(
         }
     }
 
+    // NEW: this description and the comments below.
+    /**
+     * Returns the newest weight saved by this app, or null if there is none. Throws
+     * SecurityException if reading the weight has not been allowed.
+     */
     suspend fun readLastWeight(): WeightRecord? {
         val request = ReadRecordsRequest<WeightRecord>(
             timeRangeFilter = TimeRangeFilter.before(Instant.now()),
+            // Leaves out weights from other apps, which say nothing about what this app has saved
             dataOriginFilter = setOf(DataOrigin(BuildConfig.APPLICATION_ID)),
-            ascendingOrder = false,
-            pageSize = 1
+            ascendingOrder = false, // Newest first
+            pageSize = 1 // Only the newest is needed
         )
 
         return client.readRecords(request).records.firstOrNull()
