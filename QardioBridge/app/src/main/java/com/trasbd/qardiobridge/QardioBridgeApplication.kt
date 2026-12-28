@@ -9,6 +9,8 @@ import com.trasbd.lib.uiLogger.UiLogger
 import com.trasbd.lib.utilities.loggingCoroutineExceptionHandler
 import com.trasbd.qardiobridge.ble.CuffClient
 import com.trasbd.qardiobridge.healthconnect.HealthConnectWriter
+import com.trasbd.qardiobridge.scale.ScaleClient
+import com.trasbd.qardiobridge.scale.ScaleSettings
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -45,4 +47,9 @@ class QardioBridgeApplication : Application() {
     val cuff by lazy {
         CuffClient(this, HealthConnectWriter(healthConnectClient, logger), logger, scope)
     }
+
+    // NEW: the two lines below, for weigh-ins from the Raspberry Pi. Both the settings and the file
+    // are named in data_extraction_rules.xml, to keep them out of cloud backups.
+    val scaleSettings by lazy { ScaleSettings(this) }
+    val scale by lazy { ScaleClient(File(filesDir, "weigh_ins.json"), scaleSettings, logger, scope) }
 }

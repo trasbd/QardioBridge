@@ -8,6 +8,9 @@
         <!-- CHANGED: was only a sample comment. The logs hold health readings, so they stay out of
              cloud backups. -->
         <exclude domain="file" path="logs/" />
+        <!-- NEW: the saved weigh-ins, and the settings file that holds the server's token. -->
+        <exclude domain="file" path="weigh_ins.json" />
+        <exclude domain="sharedpref" path="scale.xml" />
     </cloud-backup>
     <!--
     <device-transfer>
