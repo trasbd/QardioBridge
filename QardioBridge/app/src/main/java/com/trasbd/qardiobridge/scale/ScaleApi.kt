@@ -6,6 +6,7 @@ import org.json.JSONException
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
+import java.time.Instant // NEW: the time to ask from
 import java.time.format.DateTimeParseException
 import javax.net.ssl.SSLException
 
@@ -19,12 +20,19 @@ class ScaleApi(private val baseUrl: String, private val token: String) {
         const val TIMEOUT_MS = 10_000
     }
 
-    /** Returns the weigh-ins after position [after], or throws [ScaleApiException]. */
+    /**
+     * Returns the weigh-ins at or after [since], or all of them if it is null. Throws
+     * [ScaleApiException] if that fails.
+     */
+    // CHANGED: had the parameter "after", a position. The server now takes a time instead.
     // Android does not allow network use on the main thread, because waiting would freeze the
     // screen. withContext(Dispatchers.IO) runs the block on a background thread instead.
-    suspend fun fetch(after: Int): WeighIns = withContext(Dispatchers.IO) {
+    suspend fun fetch(since: Instant?): WeighIns = withContext(Dispatchers.IO) {
         try {
-            WeighIns.parse(get("$baseUrl/app/weigh-ins?after=$after"))
+            // NEW: adds the time to the address, such as "?since=2026-12-27T10:05:09Z". An Instant is
+            // always written in this form, which is the one the server expects.
+            val query = if (since == null) "" else "?since=$since"
+            WeighIns.parse(get("$baseUrl/app/weigh-ins$query"))
         } catch (e: SSLException) {
             throw ScaleApiException("The server's certificate was not accepted", e)
         } catch (e: IOException) {

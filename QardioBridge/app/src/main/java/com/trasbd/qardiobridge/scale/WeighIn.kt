@@ -1,6 +1,5 @@
 package com.trasbd.qardiobridge.scale
 
-import org.json.JSONArray
 import org.json.JSONObject
 import java.time.Instant
 import java.time.OffsetDateTime
@@ -19,45 +18,22 @@ data class WeighIn(
     val readings: Map<String, Double>
 )
 
-/**
- * A list of weigh-ins, and the position to ask the server from next time.
- *
- * The server's reply and the file on the phone use the same JSON, so [parse] reads both. The format
- * is described in wifiServer/PROTOCOL.md.
- */
-data class WeighIns(val list: List<WeighIn> = emptyList(), val nextAfter: Int = 0) {
+/** The weigh-ins in a reply from the server. The format is described in wifiServer/PROTOCOL.md. */
+// CHANGED: nextAfter is gone, because the server no longer uses positions. plus() and toJson() are
+// gone too. They were only used to combine and save the weigh-ins on the phone.
+data class WeighIns(val list: List<WeighIn>) {
 
     /** The newest by time. The last one received can be older, if the scale uploaded it late. */
     val latest: WeighIn? get() = list.maxByOrNull { it.time }
-
-    /** Adds a reply from the server. A weigh-in that is already here is replaced, not repeated. */
-    operator fun plus(reply: WeighIns) = WeighIns(
-        // associateBy makes a map from ID to weigh-in, and a map can hold each ID only once
-        (list + reply.list).associateBy { it.id }.values.toList(),
-        reply.nextAfter
-    )
-
-    fun toJson(): String {
-        val items = list.map { weighIn ->
-            JSONObject(weighIn.readings)
-                .put("id", weighIn.id)
-                .put("time_utc", weighIn.time.toString())
-                .put("weight_kg", weighIn.weightKg)
-        }
-        return JSONObject().put("weigh_ins", JSONArray(items)).put("next_after", nextAfter).toString()
-    }
 
     companion object {
         private val NOT_READINGS = setOf("id", "time_utc", "weight_kg")
 
         /** Throws JSONException or DateTimeParseException if [text] is not in the expected format. */
         fun parse(text: String): WeighIns {
-            val reply = JSONObject(text)
-            val items = reply.getJSONArray("weigh_ins")
-            return WeighIns(
-                List(items.length()) { parseOne(items.getJSONObject(it)) },
-                reply.getInt("next_after")
-            )
+            // CHANGED: also read "next_after", which the server no longer sends.
+            val items = JSONObject(text).getJSONArray("weigh_ins")
+            return WeighIns(List(items.length()) { parseOne(items.getJSONObject(it)) })
         }
 
         private fun parseOne(item: JSONObject): WeighIn {

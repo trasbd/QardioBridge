@@ -39,7 +39,8 @@ private val percent = { value: Double -> "${oneDecimal(value)}%" }
 private val pounds = { value: Double -> "${oneDecimal(value * LB_PER_KG)} lb" }
 private val plain = { value: Double -> oneDecimal(value) }
 
-// The readings on the card, in this order. The phone also keeps the ones that are not listed:
+// CHANGED: this comment said that the phone keeps the other readings. It no longer saves any.
+// The readings on the card, in this order. The server also sends some that are not listed:
 // resistance, body shape, subcutaneous fat, skeletal muscle, score and cardiac index.
 private val ROWS = listOf(
     ReadingRow("body_fat_percent", "Body fat", percent),

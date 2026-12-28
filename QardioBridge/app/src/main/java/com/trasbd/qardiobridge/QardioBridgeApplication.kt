@@ -51,11 +51,10 @@ class QardioBridgeApplication : Application() {
     // CHANGED: the writer was created inside this call. It moved to healthWriter above.
     val cuff by lazy { CuffClient(this, healthWriter, logger, scope) }
 
-    // NEW: the two lines below, for weigh-ins from the Raspberry Pi. Both the settings and the file
-    // are named in data_extraction_rules.xml, to keep them out of cloud backups.
+    // CHANGED: this comment also described the file with weigh-ins, which is gone.
+    // For weigh-ins from the Raspberry Pi. The settings are named in data_extraction_rules.xml, to
+    // keep them out of cloud backups.
     val scaleSettings by lazy { ScaleSettings(this) }
-    // CHANGED: also passes healthWriter. It is split over several lines only because of its length.
-    val scale by lazy {
-        ScaleClient(File(filesDir, "weigh_ins.json"), scaleSettings, healthWriter, logger, scope)
-    }
+    // CHANGED: also passes healthWriter, and no longer passes a file to save weigh-ins in.
+    val scale by lazy { ScaleClient(scaleSettings, healthWriter, logger, scope) }
 }

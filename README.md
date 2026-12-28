@@ -65,13 +65,11 @@ This needs the Wi-Fi server [on a Raspberry Pi](#keep-it-running-on-a-raspberry-
    and the token, then tap **Save**.
 2. Tap **Get Weight**. The phone must be on the same network as the server.
 
-The card shows the newest weigh-in, its time, and the readings the scale measured. The app keeps every
-weigh-in it receives and asks only for new ones the next time. Weigh-ins are not saved to Health
-Connect yet.
+The card shows the newest weigh-in, its time, and the readings the scale measured. Weigh-ins are not
+saved on the phone or to Health Connect, so the card is empty again after the app is restarted.
+Every weigh-in stays on the server.
 
-The weigh-ins and the token are stored where other apps cannot read them, and are excluded from
-cloud backups. Changing the server or the token removes the weigh-ins from the phone, and the next
-**Get Weight** fetches everything again. Nothing is removed from the server.
+The token is stored where other apps cannot read it, and is excluded from cloud backups.
 
 ## QardioBase X over Wi-Fi
 
