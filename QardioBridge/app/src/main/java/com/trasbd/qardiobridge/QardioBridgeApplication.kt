@@ -44,12 +44,18 @@ class QardioBridgeApplication : Application() {
 
     val healthConnectClient by lazy { HealthConnectClient.getOrCreate(this) }
 
-    val cuff by lazy {
-        CuffClient(this, HealthConnectWriter(healthConnectClient, logger), logger, scope)
-    }
+    // NEW: the writer has its own value, so the cuff and the scale share one. It is private because
+    // only the two clients below use it.
+    private val healthWriter by lazy { HealthConnectWriter(healthConnectClient, logger) }
+
+    // CHANGED: the writer was created inside this call. It moved to healthWriter above.
+    val cuff by lazy { CuffClient(this, healthWriter, logger, scope) }
 
     // NEW: the two lines below, for weigh-ins from the Raspberry Pi. Both the settings and the file
     // are named in data_extraction_rules.xml, to keep them out of cloud backups.
     val scaleSettings by lazy { ScaleSettings(this) }
-    val scale by lazy { ScaleClient(File(filesDir, "weigh_ins.json"), scaleSettings, logger, scope) }
+    // CHANGED: also passes healthWriter. It is split over several lines only because of its length.
+    val scale by lazy {
+        ScaleClient(File(filesDir, "weigh_ins.json"), scaleSettings, healthWriter, logger, scope)
+    }
 }

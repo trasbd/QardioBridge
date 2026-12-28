@@ -2,6 +2,7 @@ package com.trasbd.qardiobridge.scale
 
 import android.util.AtomicFile
 import com.trasbd.lib.ILogger
+import com.trasbd.qardiobridge.healthconnect.HealthConnectWriter // NEW: used in the constructor
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -25,6 +26,8 @@ import java.io.IOException
 class ScaleClient(
     file: File,
     private val settings: ScaleSettings,
+    // NEW: for saving weigh-ins to Health Connect, as CuffClient does. Nothing here calls it yet.
+    private val healthWriter: HealthConnectWriter,
     private val logger: ILogger,
     private val scope: CoroutineScope
 ) {
