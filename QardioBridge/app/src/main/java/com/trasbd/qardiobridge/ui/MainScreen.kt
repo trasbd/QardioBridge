@@ -20,7 +20,9 @@ import com.trasbd.lib.ui.model.PermissionUiModel
 import com.trasbd.lib.uiLogger.LogConsole
 import com.trasbd.lib.uiLogger.UiLogger
 import com.trasbd.qardiobridge.ui.card.CuffStatusCard
+import com.trasbd.qardiobridge.ui.card.ScaleCard
 import com.trasbd.qardiobridge.ui.model.CuffUiModel
+import com.trasbd.qardiobridge.ui.model.ScaleUiModel
 
 // Replaces QardioView. Same layout as RingBridge: title, permissions, device card, console.
 @Composable
@@ -28,6 +30,7 @@ fun MainScreen(
     blePermission: PermissionUiModel,
     healthConnectPermission: PermissionUiModel,
     cuffUiModel: CuffUiModel,
+    scaleUiModel: ScaleUiModel, // NEW: what the scale card shows
     logger: UiLogger
 ) {
     // Scaffold's padding keeps the content clear of the status bar and navigation bar.
@@ -56,6 +59,9 @@ fun MainScreen(
                     )
                 }
                 CuffStatusCard(cuffUiModel, blePermission.permissionState)
+                // NEW: the latest weigh-in. It needs no Bluetooth permission, because the weigh-ins
+                // come from the Raspberry Pi over Wi-Fi.
+                ScaleCard(scaleUiModel)
             }
 
             LogConsole(

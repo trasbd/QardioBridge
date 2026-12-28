@@ -24,6 +24,7 @@ import com.trasbd.qardiobridge.permission.BluetoothPermission
 import com.trasbd.qardiobridge.permission.HealthConnectPermission
 import com.trasbd.qardiobridge.ui.MainScreen
 import com.trasbd.qardiobridge.ui.model.CuffUiModel
+import com.trasbd.qardiobridge.ui.model.ScaleUiModel
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
@@ -32,6 +33,7 @@ class MainActivity : ComponentActivity() {
     // available yet while the activity object is being built.
     private val app get() = application as QardioBridgeApplication
     private val cuff get() = app.cuff
+    private val scale get() = app.scale // NEW: gets weigh-ins from the Raspberry Pi
 
     // NEW: errors in the coroutines below go to the log. "by lazy" creates it on first use.
     private val coroutineExceptionHandler by lazy {
@@ -89,6 +91,11 @@ class MainActivity : ComponentActivity() {
                 val saveStatus by cuff.saveStatus.collectAsState()
                 // NEW: the cuff's battery level, shown on the cuff card.
                 val battery by cuff.battery.collectAsState()
+                // NEW: the same for the scale card.
+                val scaleServer by app.scaleSettings.server.collectAsState()
+                val latestWeighIn by scale.latest.collectAsState()
+                val scaleStatus by scale.status.collectAsState()
+                val isFetching by scale.isFetching.collectAsState()
 
                 MainScreen(
                     blePermission = PermissionUiModel(bleState.value) {
@@ -107,6 +114,16 @@ class MainActivity : ComponentActivity() {
                         battery = battery,
                         onStart = { cuff.startReading() },
                         onOpenLog = { openLogFile(app.cuffLog) }
+                    ),
+                    // NEW: "scale::fetch" passes the function itself, to be called later. It is a
+                    // shorter way to write { scale.fetch() }.
+                    scaleUiModel = ScaleUiModel(
+                        server = scaleServer,
+                        latest = latestWeighIn,
+                        status = scaleStatus,
+                        isFetching = isFetching,
+                        onFetch = scale::fetch,
+                        onChangeServer = scale::changeServer
                     ),
                     logger = app.uiLogger
                 )

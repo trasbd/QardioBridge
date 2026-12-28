@@ -6,7 +6,7 @@ or Qardio's servers, which have shut down.
 The Android app starts a reading, shows the result, and saves it to
 [Health Connect](https://developer.android.com/health-and-fitness/health-connect).
 The Wi-Fi server receives weigh-ins straight from the scale, so no app needs to be
-opened for a weigh-in. The repository also has a few small Python scripts for exploring Qardio devices from
+opened for a weigh-in. The app can also show the latest one. The repository also has a few small Python scripts for exploring Qardio devices from
 a computer.
 
 This is a personal project. It is not affiliated with Qardio and is not a medical device.
@@ -15,7 +15,7 @@ This is a personal project. It is not affiliated with Qardio and is not a medica
 
 | Folder | What it is |
 | --- | --- |
-| [`QardioBridge/`](QardioBridge) | Android app (Kotlin, Jetpack Compose) for the QardioARM |
+| [`QardioBridge/`](QardioBridge) | Android app (Kotlin, Jetpack Compose) for the QardioARM, which also shows weigh-ins from the server |
 | [`wifiServer/`](wifiServer) | Python server and setup tool for the QardioBase X's own Wi-Fi uploads |
 | [`pythonTest/`](pythonTest) | Python test scripts for the QardioARM and a Qardio scale |
 
@@ -55,6 +55,23 @@ cuff takes AAA batteries.
 The console at the bottom shows each step, the start command and the bytes received from the
 cuff. **Open Log** opens a file with the same information, including earlier readings. The log is
 excluded from cloud backups.
+
+### Show the latest weigh-in
+
+This needs the Wi-Fi server [on a Raspberry Pi](#keep-it-running-on-a-raspberry-pi) and
+[a token](#give-weigh-ins-to-the-app).
+
+1. On the **Scale** card, tap **Server**. Enter the server's name, such as `scale.example.com`,
+   and the token, then tap **Save**.
+2. Tap **Get Weight**. The phone must be on the same network as the server.
+
+The card shows the newest weigh-in, its time, and the readings the scale measured. The app keeps every
+weigh-in it receives and asks only for new ones the next time. Weigh-ins are not saved to Health
+Connect yet.
+
+The weigh-ins and the token are stored where other apps cannot read them, and are excluded from
+cloud backups. Changing the server or the token removes the weigh-ins from the phone, and the next
+**Get Weight** fetches everything again. Nothing is removed from the server.
 
 ## QardioBase X over Wi-Fi
 
@@ -175,8 +192,8 @@ places, but not if another output folder inside the repository is chosen.
 
 ### Give weigh-ins to the app
 
-The server can also send each person's saved weigh-ins to a phone. The Android app does not use
-this yet.
+The server can also send each person's saved weigh-ins to a phone. The Android app
+[shows the newest one](#show-the-latest-weigh-in).
 
 Access needs a secret token, one for each person. Make one:
 
