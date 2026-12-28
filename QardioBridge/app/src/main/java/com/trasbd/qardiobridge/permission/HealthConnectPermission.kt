@@ -23,19 +23,15 @@ class HealthConnectPermission(
     logger: ILogger
 ) : HealthConnectPermissionModel(
     context, setOf(
-        HealthPermission.getWritePermission(BloodPressureRecord::class),
-        HealthPermission.getWritePermission(HeartRateRecord::class),
-        HealthPermission.getWritePermission(WeightRecord::class),
-        HealthPermission.getWritePermission(
-            BodyFatRecord::class),
-        HealthPermission.getWritePermission(
-            LeanBodyMassRecord::class),
-        HealthPermission.getWritePermission(
-            BoneMassRecord::class),
-        HealthPermission.getWritePermission(
-            BodyWaterMassRecord::class),
-        HealthPermission.getWritePermission(
-            BasalMetabolicRateRecord::class)
-
+        // CHANGED: the write permissions were getWritePermission(BloodPressureRecord::class) and so on.
+        // This version takes the type in < > and does the same thing: the library fills in ::class.
+        HealthPermission.getWritePermission<BloodPressureRecord>(),
+        HealthPermission.getWritePermission<HeartRateRecord>(),
+        HealthPermission.getWritePermission<WeightRecord>(),
+        HealthPermission.getWritePermission<BodyFatRecord>(),
+        HealthPermission.getWritePermission<LeanBodyMassRecord>(),
+        HealthPermission.getWritePermission<BoneMassRecord>(),
+        HealthPermission.getWritePermission<BodyWaterMassRecord>(),
+        HealthPermission.getWritePermission<BasalMetabolicRateRecord>()
     ), permissionLauncher, client, logger
 )
