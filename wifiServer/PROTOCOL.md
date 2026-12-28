@@ -19,14 +19,14 @@ Yolanda/Qingniu is the company whose SDK is inside the Qardio app.
 
 ## The `code` value
 
-**Seen:** 41 bytes, written as hex. Decrypted with our own key on 2026-12-26.
+**Seen:** 41 bytes, written as hex. Decrypted with the project's own key on 2026-12-26.
 
 | Bytes | Content | Certainty |
 |---|---|---|
-| 0 | `26`, the message type: "who are your users?" | Seen; meaning from server |
+| 0 | `26`, the message type: request for the user list | Seen; meaning from server |
 | 1 | `12` = 18, the length of the whole message once decrypted | Seen; the count matches |
 | 2-7 | A hardware address, one higher than the scale's Wi-Fi address | Seen; probably its Bluetooth address |
-| 8-39 | The encrypted part: AES-128, ECB mode, filled up with zero bytes | Seen; our key decrypts it |
+| 8-39 | The encrypted part: AES-128, ECB mode, filled up with zero bytes | Seen; the project's key decrypts it |
 | 40 | Check byte: the sum of bytes 0-7 and the decrypted bytes, low 8 bits | Seen; the sum matches (`F4`) |
 
 The encrypted part decrypts to text, which is itself 9 bytes written as hex:
@@ -37,18 +37,18 @@ The encrypted part decrypts to text, which is itself 9 bytes written as hex:
 The third byte (`03`) must be copied into the reply. The other bytes' meaning is
 unknown. This message never contains the weight; that comes in a later one.
 
-**Seen:** the scale showed `EE04` when we replied with `{}`, and `EE09` when it had a
+**Seen:** the scale showed `EE04` when the reply was `{}`, and `EE09` when it had a
 wrongly formatted server address. **From server:** `EE01` = wrong key, `EE02` = bad
-check byte, `EE03` = unknown message, `EE04` = server error. `EE09` isn't listed.
+check byte, `EE03` = unknown message, `EE04` = server error. `EE09` is not listed.
 
 ## The conversation (from server, confirmed on the scale)
 
 **Seen:** on 2026-12-26 the scale accepted these replies. In two weigh-ins it sent
 `26`, `22` and then `21`, all within about 10 seconds, and both saved weights
-matched its display. With no users in our reply, it sent user `FF` and left the
+matched its display. With no users in the reply, it sent user `FF` and left the
 other measurements (such as body fat) at zero. With a user, it sent everything.
 
-**Seen:** the scale keeps weigh-ins it couldn't send. After three failed uploads, the
+**Seen:** the scale keeps weigh-ins it could not send. After three failed uploads, the
 next weigh-in sent four `21` messages: the three stored ones, newest first, then the
 new one. Each had its own original time.
 
@@ -91,7 +91,7 @@ The `A6` reply:
 | 11-12 | Switches, high byte first | `00 00` |
 
 **Height is not one two-byte number.** Yolanda's server splits it at the decimal point.
-**Seen:** when we sent it high byte first (`00 B2`), the scale still recognised the
+**Seen:** when the height was sent high byte first (`00 B2`), the scale still recognised the
 person and measured resistance and pulse, but sent zeros for BMI, body fat and
 everything else that needs a height. With the order above, it sent all of them.
 
@@ -195,15 +195,15 @@ of `01`. After the key is accepted, the scale may send `0x74`; the app answers
 adds its data right after `?code=`, for example
 `https://basex-us.getqardio.com:443/yolanda/wsp?code=`.
 
-**Seen:** after we sent an address without the port and `?code=`, the scale joined
-Wi-Fi but didn't look up the server name. After we sent the corrected address, it
-connected and uploaded again. The name doesn't have to be Qardio's: the scale also
-works with one of our own.
+**Seen:** after an address without the port and `?code=` was sent, the scale joined
+Wi-Fi but did not look up the server name. After the corrected address was sent, it
+connected and uploaded again. The name does not have to be Qardio's: the scale also
+works with a different name.
 
 ## Users and results over Bluetooth (from app)
 
 **Seen:** the scale accepted all of these from `scale_register.py`, except "add user",
-which wasn't needed. A user sent only over Wi-Fi could be opened over Bluetooth with the
+which was not needed. A user sent only over Wi-Fi could be opened over Bluetooth with the
 same number and PIN, so both use one list. At the next weigh-in, the Wi-Fi profile
 replaced the Bluetooth one.
 
@@ -234,5 +234,5 @@ Wi-Fi server.
 ## Network note
 
 The laptop's Wi-Fi connection does not receive the scale's broadcast "who has
-this address?" (ARP) requests, so the scale can't find the laptop unless the
+this address?" (ARP) requests, so the scale cannot find the laptop unless the
 laptop contacts it first. The wired Pi receives them normally.

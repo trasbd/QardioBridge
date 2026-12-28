@@ -1,3 +1,5 @@
+# CHANGED: path was QardioBLE/trasbd-lib; the app folder was renamed. The name in quotes below is
+# only the label Git stores the submodule under, so it keeps the old folder name.
 [submodule "QardioBLE/trasbd-lib"]
-	path = QardioBLE/trasbd-lib
+	path = QardioBridge/trasbd-lib
 	url = https://github.com/trasbd/trasbd-android-lib.git
