@@ -1,15 +1,25 @@
 package com.trasbd.qardiobridge.healthconnect
 
 import androidx.health.connect.client.HealthConnectClient
+import androidx.health.connect.client.records.BasalMetabolicRateRecord
 import androidx.health.connect.client.records.BloodPressureRecord
+import androidx.health.connect.client.records.BodyFatRecord
+import androidx.health.connect.client.records.BodyWaterMassRecord
+import androidx.health.connect.client.records.BoneMassRecord
 import androidx.health.connect.client.records.HeartRateRecord
+import androidx.health.connect.client.records.LeanBodyMassRecord
 import androidx.health.connect.client.records.Record
+import androidx.health.connect.client.records.WeightRecord
 import androidx.health.connect.client.records.metadata.Device
 import androidx.health.connect.client.records.metadata.Metadata
+import androidx.health.connect.client.units.Mass
+import androidx.health.connect.client.units.Percentage
+import androidx.health.connect.client.units.Power
 import androidx.health.connect.client.units.Pressure
 import com.trasbd.lib.ILogger
 import com.trasbd.lib.healthconnect.HealthConnectWriteException
 import com.trasbd.qardiobridge.ble.BloodPressureReading
+import com.trasbd.qardiobridge.scale.WeighIn
 import kotlinx.coroutines.CancellationException
 import java.time.Instant
 import java.time.ZoneId
@@ -26,6 +36,109 @@ class HealthConnectWriter(
         const val TAG = "HealthConnect"
     }
 
+    // An ID made from the time, like RingBridge uses. Saving the same ID twice replaces the
+    // record instead of adding another.
+    fun metadata(device:Device, kind: String, time: Instant) =
+        Metadata.autoRecorded(device, "qardiobridge-$kind-${time.toEpochMilli()}")
+
+
+    suspend fun write(reading: WeighIn, manufacturer:String = "Unknown", model:String = "Unknown")
+    {
+        // The scale is always located at home. I guess we can have the pi tell us the scales assumed location?
+        val offset = ZoneId.of("America/Chicago").rules.getOffset(reading.time)
+
+        fun metadata(kind:String) = metadata(Device(Device.TYPE_SCALE, manufacturer, model), kind, reading.time)
+
+        save("weight")
+        {
+            WeightRecord(
+                time = reading.time,
+                zoneOffset = offset,
+                metadata = metadata("weight"),
+                weight = Mass.kilograms(reading.weightKg)
+
+            )
+        }
+        reading.readings.forEach { (name, value) ->
+            try {
+                if (value > 0.0) {
+                    val meta = metadata(name)
+                    when (name) {
+                        "body_fat_percent" -> {
+                            save(name)
+                            {
+                                BodyFatRecord(
+                                    time = reading.time,
+                                    zoneOffset = offset,
+                                    metadata = meta,
+                                    percentage = Percentage(value)
+                                )
+                            }
+                        }
+
+                        "fat_free_weight_kg" -> save(name) {
+                            LeanBodyMassRecord(
+                                time = reading.time,
+                                offset,
+                                metadata = meta,
+                                mass = Mass.kilograms(value)
+                            )
+                        }
+
+                        "bone_mass_kg" -> save(name) {
+                            BoneMassRecord(
+                                reading.time,
+                                offset,
+                                Mass.kilograms(value),
+                                meta
+                            )
+                        }
+
+                        "water_percent" -> save(name) {
+                            BodyWaterMassRecord(
+                                reading.time,
+                                offset,
+                                Mass.kilograms(reading.weightKg * value / 100.0),
+                                meta
+                            )
+                        }
+
+                        "bmr_kcal" -> save(name) {
+                            BasalMetabolicRateRecord(
+                                reading.time,
+                                offset,
+                                Power.kilocaloriesPerDay(value),
+                                meta
+                            )
+                        }
+
+                        "pulse" -> save(name) {
+                            HeartRateRecord(
+                                startTime = reading.time,
+                                startZoneOffset = offset,
+                                endTime = reading.time,
+                                endZoneOffset = offset,
+                                samples = listOf(
+                                    HeartRateRecord.Sample(
+                                        reading.time,
+                                        value.toLong()
+                                    )
+                                ),
+                                metadata = meta
+                            )
+                        }
+
+                        else -> logger.i(TAG, "No HealthConnect record type for $name")
+                    }
+                }
+            }
+            catch (_: HealthConnectWriteException) {
+
+            }
+
+        }
+    }
+
     /**
      * Throws [HealthConnectWriteException] if the blood pressure could not be saved.
      *
@@ -35,18 +148,15 @@ class HealthConnectWriter(
     suspend fun write(reading: BloodPressureReading, manufacturer: String, model: String) {
         val now = Instant.now()
         val offset = ZoneId.systemDefault().rules.getOffset(now)
-        val device = Device(Device.TYPE_UNKNOWN, manufacturer, model)
+        val device = Device(Device.TYPE_CONSUMER_MEDICAL_DEVICE, manufacturer, model)
 
-        // An ID made from the time, like RingBridge uses. Saving the same ID twice replaces the
-        // record instead of adding another.
-        fun metadata(kind: String) =
-            Metadata.autoRecorded(device, "qardiobridge-$kind-${now.toEpochMilli()}")
+
 
         save("blood pressure") {
             BloodPressureRecord(
                 time = now,
                 zoneOffset = offset,
-                metadata = metadata("bp"),
+                metadata = metadata(device,"bp", now),
                 systolic = Pressure.millimetersOfMercury(reading.systolic.toDouble()),
                 diastolic = Pressure.millimetersOfMercury(reading.diastolic.toDouble())
             )
@@ -64,7 +174,7 @@ class HealthConnectWriter(
                     endTime = now,
                     endZoneOffset = offset,
                     samples = listOf(HeartRateRecord.Sample(now, reading.pulse.toLong())),
-                    metadata = metadata("hr")
+                    metadata = metadata(device,"hr", now)
                 )
             }
         } catch (_: HealthConnectWriteException) {
