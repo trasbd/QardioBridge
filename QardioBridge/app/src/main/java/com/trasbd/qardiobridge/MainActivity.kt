@@ -1,83 +1,147 @@
 // CHANGED: was com.trasbd.qardioble. Renamed with the app; the file moved to the matching folder.
-// The com.trasbd imports below changed the same way.
 package com.trasbd.qardiobridge
 
-import android.Manifest
-import android.os.Build
+import android.content.Intent
 import android.os.Bundle
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.activity.viewModels
-import androidx.annotation.RequiresApi
-import androidx.lifecycle.lifecycleScope
-import com.trasbd.qardiobridge.ble.QardioViewModel
-import com.trasbd.qardiobridge.health.HealthConnectHelper
-import com.trasbd.qardiobridge.ui.QardioView
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.core.content.FileProvider
 import androidx.health.connect.client.PermissionController
+import androidx.lifecycle.lifecycleScope
+import com.trasbd.lib.LogFile
+import com.trasbd.lib.permission.PermissionModel
+import com.trasbd.lib.ui.model.PermissionUiModel
+import com.trasbd.lib.ui.theme.TrasbdTheme
+import com.trasbd.lib.utilities.loggingCoroutineExceptionHandler
+import com.trasbd.qardiobridge.ble.CuffClient
+import com.trasbd.qardiobridge.permission.BluetoothPermission
+import com.trasbd.qardiobridge.permission.HealthConnectPermission
+import com.trasbd.qardiobridge.ui.MainScreen
+import com.trasbd.qardiobridge.ui.model.CuffUiModel
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
+    // CHANGED: was QardioViewModel. The cuff connection now belongs to QardioBridgeApplication, as
+    // the ring does in RingBridge. "get()" looks it up each time, because "application" isn't
+    // available yet while the activity object is being built.
+    private val app get() = application as QardioBridgeApplication
+    private val cuff get() = app.cuff
 
-    private val vm by viewModels<QardioViewModel>()
-    private lateinit var hcHelper: HealthConnectHelper
+    // NEW: errors in the coroutines below go to the log. "by lazy" creates it on first use.
+    private val coroutineExceptionHandler by lazy {
+        loggingCoroutineExceptionHandler(app.logger, "QardioBridge")
+    }
 
-    // Launcher for Health Connect permission dialog
-    private val requestHealthPermissions =
-        registerForActivityResult(PermissionController.createRequestPermissionResultContract()) { granted ->
-            lifecycleScope.launch {
-                val allGranted = granted.containsAll(hcHelper.requiredPermissions())
-                //vm.hasHealthConnectPermissions.value = allGranted
-                vm.connectionStatus.value =
-                    if (allGranted) "✅ Health Connect ready"
-                    else "⚠️ Health Connect permissions missing"
+    // CHANGED: replaces HealthConnectHelper and the hand-written Bluetooth request. "lateinit"
+    // means "I promise to set this before it's used"; onCreate does.
+    private lateinit var blePermissions: BluetoothPermission
+    private lateinit var healthConnectPermissions: HealthConnectPermission
+
+    // NEW: Compose state, so the permission cards redraw when these change.
+    private var bleState = mutableStateOf(PermissionModel.PermissionState.UNKNOWN)
+    private var hcState = mutableStateOf(PermissionModel.PermissionState.UNKNOWN)
+
+    // CHANGED: was created inside onCreate and only printed what was denied. Now it updates the
+    // card. Unlike RingBridge, it doesn't connect here, because connecting inflates the cuff.
+    private val bleLauncher =
+        registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+            lifecycleScope.launch(coroutineExceptionHandler) {
+                bleState.value = blePermissions.update()
             }
         }
 
-    @RequiresApi(Build.VERSION_CODES.S)
+    // CHANGED: was requestHealthPermissions. It updates the card instead of a line of text.
+    private val healthConnectLauncher =
+        registerForActivityResult(PermissionController.createRequestPermissionResultContract()) {
+            lifecycleScope.launch(coroutineExceptionHandler) {
+                hcState.value = healthConnectPermissions.update()
+            }
+        }
+
+    // CHANGED: no longer checks whether Health Connect is installed. It is part of Android since
+    // version 14, the oldest version this app runs on. @RequiresApi is gone for the same reason.
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        // --- Initialize helper and check availability ---
-        hcHelper = HealthConnectHelper(application)
-        if (!hcHelper.ensureHealthConnectAvailable(this)) return
+        blePermissions = BluetoothPermission(this, bleLauncher, app.logger)
+        healthConnectPermissions =
+            HealthConnectPermission(this, app.healthConnectClient, healthConnectLauncher, app.logger)
 
-        // --- Bluetooth + Location runtime permissions ---
-        val blePermissionLauncher =
-            registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
-                val denied = result.filterValues { !it }.keys
-                if (denied.isNotEmpty()) println("⚠️ BLE permissions denied: $denied")
-            }
+        // Same as before: ask for Bluetooth when the app opens. Android shows nothing if it's
+        // already granted.
+        lifecycleScope.launch(coroutineExceptionHandler) { blePermissions.request() }
 
-        blePermissionLauncher.launch(
-            arrayOf(
-                Manifest.permission.BLUETOOTH_SCAN,
-                Manifest.permission.BLUETOOTH_CONNECT,
-                Manifest.permission.ACCESS_FINE_LOCATION
-            )
-        )
-
-        // --- Check existing Health Connect permissions on startup ---
-        lifecycleScope.launch {
-            val hasPerms = hcHelper.hasAllPermissions()
-            vm.hasHealthPermissions.value = hasPerms
-            vm.healthConnectStatus.value =
-                if (hasPerms) "✅ Health Connect ready"
-                else "⚠️ Health Connect permissions missing"
-        }
-
-        // --- Compose UI ---
+        // NEW: draws behind the system bars, like RingBridge. MainScreen adds the padding.
+        enableEdgeToEdge()
         setContent {
-            QardioView(
-                vm,
-                onStartClicked = { vm.startScan() },
-                onHCPermissionsClicked = {
-                    lifecycleScope.launch {
-                        hcHelper.requestPermissions(requestHealthPermissions)
-                        vm.hasHealthPermissions.value = hcHelper.hasAllPermissions()
-                    }
-                }
-            )
+            // CHANGED: the shared theme. QardioView used Material's plain default colors.
+            TrasbdTheme {
+                // collectAsState redraws the screen when the cuff changes one of these.
+                val state by cuff.state.collectAsState()
+                val status by cuff.status.collectAsState()
+                val reading by cuff.reading.collectAsState()
+                val saveStatus by cuff.saveStatus.collectAsState()
+                // NEW: the cuff's battery level, shown on the cuff card.
+                val battery by cuff.battery.collectAsState()
+
+                MainScreen(
+                    blePermission = PermissionUiModel(bleState.value) {
+                        lifecycleScope.launch(coroutineExceptionHandler) { blePermissions.request() }
+                    },
+                    healthConnectPermission = PermissionUiModel(hcState.value) {
+                        lifecycleScope.launch(coroutineExceptionHandler) {
+                            healthConnectPermissions.request()
+                        }
+                    },
+                    cuffUiModel = CuffUiModel(
+                        state = state,
+                        status = status,
+                        reading = reading,
+                        saveStatus = saveStatus,
+                        battery = battery,
+                        onStart = { cuff.startReading() },
+                        onOpenLog = { openLogFile(app.cuffLog) }
+                    ),
+                    logger = app.uiLogger
+                )
+            }
         }
+    }
+
+    // NEW: checks again on every return to the app, since permissions can change in Settings.
+    override fun onResume() {
+        super.onResume()
+        lifecycleScope.launch(coroutineExceptionHandler) {
+            bleState.value = blePermissions.update()
+            hcState.value = healthConnectPermissions.update()
+        }
+    }
+
+    // NEW: closes the connection with the app, but not on a rotation (isFinishing is false then) or
+    // during a reading, so that one can still be saved.
+    override fun onDestroy() {
+        super.onDestroy()
+        if (isFinishing && cuff.state.value != CuffClient.State.MEASURING) cuff.disconnect()
+    }
+
+    // NEW: same as in RingBridge. Other apps can't read this app's files, so the chosen app gets
+    // read access to this one file.
+    private fun openLogFile(log: LogFile) {
+        if (!log.file.exists()) {
+            Toast.makeText(this, "Nothing logged yet", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", log.file)
+        val intent = Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(uri, "text/plain")
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        startActivity(Intent.createChooser(intent, "Open Log File"))
     }
 }

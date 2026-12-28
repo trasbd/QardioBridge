@@ -12,7 +12,9 @@
     <uses-permission android:name="android.permission.health.WRITE_BLOOD_PRESSURE"
         tools:ignore="HealthConnectPolicy" />
     <!-- CHANGED: android:theme was Theme.QardioBLE, here and on MainActivity below. Renamed with the app. -->
+    <!-- NEW: android:name points to QardioBridgeApplication, which holds the cuff connection and the log. -->
     <application
+        android:name=".QardioBridgeApplication"
         android:allowBackup="true"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:fullBackupContent="@xml/backup_rules"
@@ -55,6 +57,17 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- NEW: lets another app open the log file. Only the logs folder is shared, see file_paths.xml -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
     </application>
 
     <!-- Check if Health Connect is installed -->

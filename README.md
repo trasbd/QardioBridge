@@ -40,13 +40,21 @@ the phone.
 
 ### Take a reading
 
-1. Open the app and allow the Bluetooth and location permissions.
-2. Tap **Enable Health Connect** and allow it to write blood pressure and heart rate.
-   Without this, readings are shown but not saved.
+1. Open the app and allow the Bluetooth and location permissions. Android requires
+   location access to scan for the cuff.
+2. Under **HealthConnect Permissions**, tap **Grant Permission** and allow it to write blood
+   pressure and heart rate. Without this, readings are shown but not saved.
 3. Put the cuff on and make sure it is awake.
-4. Tap **Connect + Start QardioARM**. The cuff starts inflating once it is connected.
+4. Tap **Start Reading**. The cuff starts inflating once it is connected.
 
 The numbers update during the measurement. Only the final result is saved to Health Connect.
+
+The cuff card shows the battery level while connected, and the reason when a reading fails. The
+cuff takes AAA batteries.
+
+The console at the bottom shows each step, the start command and the bytes received from the
+cuff. **Open Log** opens a file with the same information, including earlier readings. The log is
+excluded from cloud backups.
 
 ## QardioBase X over Wi-Fi
 
@@ -291,6 +299,11 @@ characteristic for starting and stopping.
 | Blood pressure service | `00001810-0000-1000-8000-00805f9b34fb` |
 | Measurement (sent by the cuff) | `00002a35-0000-1000-8000-00805f9b34fb` |
 | Control (written by the app) | `583cb5b3-875d-40ed-9098-c39eb0c1983d` |
+| Battery service | `0000180f-0000-1000-8000-00805f9b34fb` |
+| Battery level (read by the app) | `00002a19-0000-1000-8000-00805f9b34fb` |
+
+The battery level is one byte. For this cuff (model A100), the Qardio app treats a level below 67
+as low and below 60 as empty.
 
 To take a reading, turn on indications for the measurement characteristic, then write `F1 01` to
 the control characteristic. `F1 02` should cancel a reading, but nothing in this repository uses it yet.
@@ -300,11 +313,26 @@ The app reads these bytes from each measurement message:
 | Byte | Meaning |
 | --- | --- |
 | 0 | Flags. Bit 4 (`0x10`) is set on the final result and clear while measuring |
-| 1 | Systolic pressure (mmHg) |
-| 3 | Diastolic pressure (mmHg) |
-| 7 | Pulse (bpm) |
+| 1-2 | Systolic pressure (mmHg) |
+| 3-4 | Diastolic pressure (mmHg) |
+| 5-6 | Mean pressure (mmHg) |
+| 7-8 | Pulse (bpm). Missing while measuring |
 
-The app treats a pulse of 0 with a systolic value of 250 or more as a failed reading.
+Each value is two bytes, low byte first.
+
+A failed reading has a systolic value of 2047 (`FF 07`). The other three values then give the
+reason:
+
+| Diastolic | Mean | Pulse | Reason |
+| --- | --- | --- | --- |
+| 238 | 1 | 0 | Battery too low |
+| 1 | 3 | 0 | Could not measure, reposition the cuff |
+| 2 | 6 | 0 | Could not measure, reposition the cuff |
+| 1 | 5 | 0 | Too much pressure |
+| 2 | 8 | 0 | Unreliable measurement |
+
+Any other combination is shown as a general failure. The reasons come from the Qardio app. Only the
+battery failure has been received from a real cuff, as `04 FF 07 EE 00 01 00 00 00`.
 
 ## License
 

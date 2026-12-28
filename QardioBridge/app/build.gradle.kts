@@ -45,7 +45,8 @@ android {
 
     buildFeatures {
         compose = true
-        buildConfig = true
+        // CHANGED: removed "buildConfig = true". Its only use was showing the raw bytes in debug
+        // builds, and those are now always in the console.
     }
 }
 
