@@ -7,6 +7,9 @@ import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -23,16 +26,38 @@ class PermissionsRationaleActivity : ComponentActivity() {
                     color = MaterialTheme.colorScheme.background
                 ) {
                     // CHANGED: was one sentence. Now it lists what is saved, like RingBridge's page.
-                    Column(Modifier.padding(32.dp)) {
+                    // CHANGED: had only the padding. safeDrawingPadding keeps the text clear of the
+                    // status and navigation bars, and verticalScroll is for the longer text.
+                    Column(
+                        Modifier
+                            .safeDrawingPadding()
+                            .verticalScroll(rememberScrollState())
+                            .padding(32.dp)
+                    ) {
                         Text("Health Data Access", style = MaterialTheme.typography.headlineMedium)
+                        // CHANGED: listed only the cuff's data and said that nothing is read. The
+                        // app now also reads the newest weight and asks to save weigh-in data.
+                        // "Not saved yet" has to be updated once ScaleClient saves weigh-ins.
                         Text(
-                            "QardioBridge connects to your QardioARM cuff and saves its readings to " +
-                                    "Health Connect so they can be viewed alongside other health apps.\n\n" +
-                                    "Data saved:\n" +
+                            "QardioBridge saves readings from a QardioARM cuff to Health Connect, so " +
+                                    "they can be viewed alongside other health apps. It also shows " +
+                                    "weigh-ins from a Qardio scale.\n\n" +
+                                    "Data saved from the cuff:\n" +
                                     "• Blood pressure\n" +
                                     "• Heart rate\n\n" +
-                                    "It does not read any health data. You can remove its access at any " +
-                                    "time in Health Connect settings.",
+                                    "Data from the scale (access is requested, but it is not saved yet):\n" +
+                                    "• Weight\n" +
+                                    "• Body fat\n" +
+                                    "• Lean body mass\n" +
+                                    "• Bone mass\n" +
+                                    "• Body water mass\n" +
+                                    "• Basal metabolic rate\n" +
+                                    "• Heart rate\n\n" +
+                                    "Data read:\n" +
+                                    "• Weight: only the newest one saved by QardioBridge itself. A date " +
+                                    "based on its time is sent to the scale server set up in the app, " +
+                                    "to ask for newer weigh-ins. The weight is not sent.\n\n" +
+                                    "Access can be removed at any time in Health Connect settings.",
                             modifier = Modifier.padding(top = 12.dp),
                             style = MaterialTheme.typography.bodyLarge
                         )
