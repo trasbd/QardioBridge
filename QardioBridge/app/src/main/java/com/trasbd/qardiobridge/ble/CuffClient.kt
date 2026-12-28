@@ -17,7 +17,7 @@ import android.bluetooth.le.ScanSettings
 import android.content.Context
 import com.trasbd.lib.ILogger
 import com.trasbd.lib.healthconnect.HealthConnectWriteException
-import com.trasbd.qardiobridge.healthconnect.HealthConnectWriter
+import com.trasbd.qardiobridge.healthconnect.HealthConnectService
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -43,7 +43,7 @@ import kotlinx.coroutines.launch
 @SuppressLint("MissingPermission")
 class CuffClient(
     private val context: Context,
-    private val healthWriter: HealthConnectWriter,
+    private val healthWriter: HealthConnectService,
     private val logger: ILogger,
     private val scope: CoroutineScope
 ) {

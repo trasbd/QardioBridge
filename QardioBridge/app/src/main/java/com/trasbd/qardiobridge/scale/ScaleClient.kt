@@ -1,19 +1,24 @@
 package com.trasbd.qardiobridge.scale
 
 import com.trasbd.lib.ILogger
-import com.trasbd.qardiobridge.healthconnect.HealthConnectWriter // NEW: used in the constructor
+import com.trasbd.qardiobridge.healthconnect.HealthConnectService // NEW: used in the constructor
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import java.time.Duration
+import java.time.Instant
+import kotlin.time.Duration.Companion.days
+import kotlin.time.Duration.Companion.hours
 
 /**
  * Gets weigh-ins from the Raspberry Pi. The scale's counterpart to CuffClient. The scale itself is
  * never contacted: it sends each weigh-in to the Pi.
  *
  * What happens after "Get Weight":
- *  1. Ask the server for every weigh-in.
- *  2. Show the newest one. It is only kept in memory, so it is gone when the app closes.
+ *  1. Read the time of the newest weight this app saved to Health Connect.
+ *  2. Ask the server for the weigh-ins from that time on, or for all of them if there is none.
+ *  3. Show the newest one. It is only kept in memory, so it is gone when the app closes.
  *
  * Everything here is touched only on [scope], which must run on the main thread.
  */
@@ -22,12 +27,13 @@ import kotlinx.coroutines.launch
 class ScaleClient(
     private val settings: ScaleSettings,
     // NEW: for saving weigh-ins to Health Connect, as CuffClient does. Nothing here calls it yet.
-    private val healthWriter: HealthConnectWriter,
+    private val healthService: HealthConnectService,
     private val logger: ILogger,
     private val scope: CoroutineScope
 ) {
     private companion object {
         const val TAG = "Scale"
+        const val DAYS_BEFORE_RECORD = 7L
     }
 
     // CHANGED: started with the newest weigh-in from the file. Now it is null until the first fetch.
@@ -60,9 +66,10 @@ class ScaleClient(
     private suspend fun fetchFrom(server: String, token: String) {
         report("⏳ Getting weigh-ins...")
         try {
-            // CHANGED: sent the saved position. fetch() now takes a time, and null asks for everything.
-            logger.d(TAG, "Asking https://$server for all weigh-ins")
-            val reply = ScaleApi("https://$server", token).fetch(null)
+            // CHANGED: sent a position as "?after=". Now the time of the newest saved weight is sent.
+            val since = getLastRecordDate()?.minus(Duration.ofDays(DAYS_BEFORE_RECORD))
+            logger.d(TAG, "Asking https://$server for weigh-ins since ${since ?: "the beginning"}")
+            val reply = ScaleApi("https://$server", token).fetch(since)
             // CHANGED: the newest weigh-in was also written to the log here. The log is a file too,
             // so only the number of weigh-ins is logged now, by report() below.
             // CHANGED: the reply was added to the saved weigh-ins. Now nothing is kept except the
@@ -79,6 +86,10 @@ class ScaleClient(
         } catch (e: ScaleApiException) {
             logger.e(TAG, "Could not get weigh-ins: ${e.cause ?: e.message}", e)
             _status.value = "❌ ${e.message}"
+        } catch (e: SecurityException) {
+            // NEW: Health Connect throws this if reading the weight has not been allowed
+            logger.e(TAG, "No permission to read the newest weight", e)
+            _status.value = "❌ Health Connect permission is missing"
         }
     }
 
@@ -98,5 +109,13 @@ class ScaleClient(
     private fun report(text: String) {
         _status.value = text
         logger.i(TAG, text)
+    }
+
+    // CHANGED: returned Instant.MIN if there was no weight. That is written as
+    // "-1000000000-01-01T00:00:00Z", which the server refuses. Now it returns null, and "Instant?"
+    // means that null is allowed.
+    private suspend fun getLastRecordDate(): Instant?
+    {
+       return healthService.readLastWeight()?.time
     }
 }

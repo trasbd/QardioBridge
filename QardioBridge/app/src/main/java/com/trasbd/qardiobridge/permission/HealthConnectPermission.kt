@@ -27,7 +27,9 @@ class HealthConnectPermission(
         // This version takes the type in < > and does the same thing: the library fills in ::class.
         HealthPermission.getWritePermission<BloodPressureRecord>(),
         HealthPermission.getWritePermission<HeartRateRecord>(),
+
         HealthPermission.getWritePermission<WeightRecord>(),
+        HealthPermission.getReadPermission<WeightRecord>(),
         HealthPermission.getWritePermission<BodyFatRecord>(),
         HealthPermission.getWritePermission<LeanBodyMassRecord>(),
         HealthPermission.getWritePermission<BoneMassRecord>(),

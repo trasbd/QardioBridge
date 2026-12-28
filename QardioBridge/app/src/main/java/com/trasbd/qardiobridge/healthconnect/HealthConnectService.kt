@@ -10,14 +10,18 @@ import androidx.health.connect.client.records.HeartRateRecord
 import androidx.health.connect.client.records.LeanBodyMassRecord
 import androidx.health.connect.client.records.Record
 import androidx.health.connect.client.records.WeightRecord
+import androidx.health.connect.client.records.metadata.DataOrigin
 import androidx.health.connect.client.records.metadata.Device
 import androidx.health.connect.client.records.metadata.Metadata
+import androidx.health.connect.client.request.ReadRecordsRequest
+import androidx.health.connect.client.time.TimeRangeFilter
 import androidx.health.connect.client.units.Mass
 import androidx.health.connect.client.units.Percentage
 import androidx.health.connect.client.units.Power
 import androidx.health.connect.client.units.Pressure
 import com.trasbd.lib.ILogger
 import com.trasbd.lib.healthconnect.HealthConnectWriteException
+import com.trasbd.qardiobridge.BuildConfig
 import com.trasbd.qardiobridge.ble.BloodPressureReading
 import com.trasbd.qardiobridge.scale.WeighIn
 import kotlinx.coroutines.CancellationException
@@ -29,7 +33,7 @@ import kotlin.math.roundToLong // NEW: rounds the pulse
  * Saves readings to Health Connect. This replaces postBPResults in HealthConnectHelper. The
  * permission half of that class is now HealthConnectPermission.
  */
-class HealthConnectWriter(
+class HealthConnectService(
     private val client: HealthConnectClient,
     private val logger: ILogger
 ) {
@@ -220,5 +224,18 @@ class HealthConnectWriter(
             logger.e(TAG, "❌ Could not save $name", e)
             throw HealthConnectWriteException("Health Connect refused the $name", e)
         }
+    }
+
+    suspend fun readLastWeight(): WeightRecord?
+    {
+        val request = ReadRecordsRequest<WeightRecord>(
+            timeRangeFilter = TimeRangeFilter.before(Instant.now()),
+            dataOriginFilter = setOf(DataOrigin(BuildConfig.APPLICATION_ID)),
+            ascendingOrder = false,
+            pageSize = 1
+        )
+
+        return client.readRecords(request).records.firstOrNull()
+
     }
 }

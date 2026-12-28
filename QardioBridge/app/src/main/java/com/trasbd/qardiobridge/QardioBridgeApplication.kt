@@ -8,7 +8,7 @@ import com.trasbd.lib.LogFile
 import com.trasbd.lib.uiLogger.UiLogger
 import com.trasbd.lib.utilities.loggingCoroutineExceptionHandler
 import com.trasbd.qardiobridge.ble.CuffClient
-import com.trasbd.qardiobridge.healthconnect.HealthConnectWriter
+import com.trasbd.qardiobridge.healthconnect.HealthConnectService
 import com.trasbd.qardiobridge.scale.ScaleClient
 import com.trasbd.qardiobridge.scale.ScaleSettings
 import kotlinx.coroutines.CoroutineScope
@@ -46,7 +46,7 @@ class QardioBridgeApplication : Application() {
 
     // NEW: the writer has its own value, so the cuff and the scale share one. It is private because
     // only the two clients below use it.
-    private val healthWriter by lazy { HealthConnectWriter(healthConnectClient, logger) }
+    private val healthWriter by lazy { HealthConnectService(healthConnectClient, logger) }
 
     // CHANGED: the writer was created inside this call. It moved to healthWriter above.
     val cuff by lazy { CuffClient(this, healthWriter, logger, scope) }
