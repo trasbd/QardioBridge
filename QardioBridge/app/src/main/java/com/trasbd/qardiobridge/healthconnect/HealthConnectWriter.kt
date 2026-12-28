@@ -23,6 +23,7 @@ import com.trasbd.qardiobridge.scale.WeighIn
 import kotlinx.coroutines.CancellationException
 import java.time.Instant
 import java.time.ZoneId
+import kotlin.math.roundToLong // NEW: rounds the pulse
 
 /**
  * Saves readings to Health Connect. This replaces postBPResults in HealthConnectHelper. The
@@ -34,6 +35,15 @@ class HealthConnectWriter(
 ) {
     private companion object {
         const val TAG = "HealthConnect"
+
+        // NEW: the readings the server sends that are deliberately not saved, because no record is
+        // written for them. The names come from READINGS in wifiServer/scale_protocol.py, plus
+        // "formula", which is a setting of the scale and not a measurement.
+        val NOT_SAVED = setOf(
+            "resistance_50khz", "resistance_500khz", "bmi", "body_shape",
+            "subcutaneous_fat_percent", "visceral_fat_level", "skeletal_muscle_percent",
+            "muscle_mass_kg", "protein_percent", "body_age", "score", "cardiac_index", "formula"
+        )
     }
 
     // An ID made from the time, like RingBridge uses. Saving the same ID twice replaces the
@@ -41,7 +51,11 @@ class HealthConnectWriter(
     fun metadata(device:Device, kind: String, time: Instant) =
         Metadata.autoRecorded(device, "qardiobridge-$kind-${time.toEpochMilli()}")
 
-
+    // NEW: this description.
+    /**
+     * Saves the weight, then each other reading. Throws [HealthConnectWriteException] if the weight
+     * could not be saved. A failure of any other reading is only logged.
+     */
     suspend fun write(reading: WeighIn, manufacturer:String = "Unknown", model:String = "Unknown")
     {
         // The scale is always located at home. I guess we can have the pi tell us the scales assumed location?
@@ -121,19 +135,28 @@ class HealthConnectWriter(
                                 samples = listOf(
                                     HeartRateRecord.Sample(
                                         reading.time,
-                                        value.toLong()
+                                        // CHANGED: was toLong(), which cuts off the decimals, so
+                                        // 72.6 became 72. This rounds it to 73.
+                                        value.roundToLong()
                                     )
                                 ),
                                 metadata = meta
                             )
                         }
 
-                        else -> logger.i(TAG, "No HealthConnect record type for $name")
+                        // NEW: does nothing for these. They used to reach "else" and add a line to
+                        // the log for each reading in every weigh-in.
+                        in NOT_SAVED -> Unit
+
+                        // CHANGED: was an info message for every reading without a record type. Now
+                        // only a name missing from both lists gets here, such as one added to the
+                        // server later or misspelled, so it is a warning.
+                        else -> logger.w(TAG, "Unknown reading from the scale, not saved: $name")
                     }
                 }
             }
             catch (_: HealthConnectWriteException) {
-
+                // NEW: this comment. save() has already logged it, and the other readings are still tried.
             }
 
         }
