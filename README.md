@@ -53,7 +53,7 @@ The cuff card shows the battery level while connected, and the reason when a rea
 cuff takes AAA batteries.
 
 The console at the bottom shows each step, the start command and the bytes received from the
-cuff. **Open Log** opens a file with the same information, including earlier readings. The log is
+cuff. **Open Log**, in the menu at the top right, opens a file with the same information, including earlier readings. The log is
 excluded from cloud backups.
 
 ### Show the latest weigh-in
@@ -61,7 +61,7 @@ excluded from cloud backups.
 This needs the Wi-Fi server [on a Raspberry Pi](#keep-it-running-on-a-raspberry-pi) and
 [a token](#give-weigh-ins-to-the-app).
 
-1. On the **Scale** card, tap **Server**. Enter the server's name, such as `scale.example.com`,
+1. Open the menu at the top right and tap **Scale Server**. Enter the server's name, such as `scale.example.com`,
    and the token, then tap **Save**.
 2. Tap **Get Weight**. The phone must be on the same network as the server.
 

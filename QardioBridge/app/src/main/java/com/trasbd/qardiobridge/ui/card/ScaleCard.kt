@@ -9,17 +9,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.trasbd.qardiobridge.scale.WeighIn
-import com.trasbd.qardiobridge.ui.dialog.ScaleServerDialog
 import com.trasbd.qardiobridge.ui.model.ScaleUiModel
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -58,67 +54,71 @@ private val ROWS = listOf(
 
 @Composable
 fun ScaleCard(scale: ScaleUiModel, modifier: Modifier = Modifier) {
-    // rememberSaveable keeps the dialog open when the phone is rotated
-    var isDialogOpen by rememberSaveable { mutableStateOf(false) }
-
     Card(modifier.fillMaxWidth()) {
         Column(
-            modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)
+            // CHANGED: was 16.dp around the card and 12.dp between its rows, to save height
+            modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Text("Scale", style = MaterialTheme.typography.titleMedium)
+            // CHANGED: the status had its own row above the button. It now shares the title's row.
+            // weight(1f) gives it the rest of the width, and a long error wraps to more lines.
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("Scale", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    scale.status,
+                    style = MaterialTheme.typography.bodyMedium,
+                    textAlign = TextAlign.End,
+                    modifier = Modifier.weight(1f)
+                )
+            }
 
             if (scale.latest != null) LatestWeighIn(scale.latest)
-            else Text(if (scale.server == null) "Set up the server first" else "No weigh-ins yet")
+            // CHANGED: was "Set up the server first". The text now says where that is done.
+            else Text(
+                if (scale.server == null) "Set up the scale server in the menu first"
+                else "No weigh-ins yet"
+            )
 
-            if (scale.status.isNotEmpty()) Text(scale.status)
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            // CHANGED: this button shared a Row with "Server". That button and its dialog moved to
+            // AppMenu.
+            Button(
+                onClick = scale.onFetch,
+                enabled = scale.server != null && !scale.isFetching,
+                modifier = Modifier.fillMaxWidth()
             ) {
-                Button(
-                    onClick = scale.onFetch,
-                    enabled = scale.server != null && !scale.isFetching,
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Text(if (scale.isFetching) "Getting..." else "Get Weight")
-                }
-                OutlinedButton(
-                    onClick = { isDialogOpen = true },
-                    enabled = !scale.isFetching,
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Text("Server")
-                }
+                Text(if (scale.isFetching) "Getting..." else "Get Weight")
             }
         }
-    }
-
-    if (isDialogOpen) {
-        ScaleServerDialog(
-            currentServer = scale.server,
-            onSave = { server, token ->
-                scale.onChangeServer(server, token)
-                isDialogOpen = false
-            },
-            onDismiss = { isDialogOpen = false }
-        )
     }
 }
 
 @Composable
 private fun LatestWeighIn(weighIn: WeighIn) {
-    Column {
-        Text(pounds(weighIn.weightKg), style = MaterialTheme.typography.headlineMedium)
-        // The server sends UTC. atZone changes it to the phone's time zone.
+    // CHANGED: was a Column with the kilograms and the time on a line below the pounds. They are now
+    // to the right of the pounds, which saves that line. The "•" between them is gone.
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
         Text(
-            "%.2f kg  •  %s".format(
-                Locale.getDefault(),
-                weighIn.weightKg,
-                weighIn.time.atZone(ZoneId.systemDefault()).format(timeFormat)
-            ),
-            style = MaterialTheme.typography.bodyMedium
+            pounds(weighIn.weightKg),
+            style = MaterialTheme.typography.headlineMedium,
+            modifier = Modifier.weight(1f)
         )
+        Column(horizontalAlignment = Alignment.End) {
+            Text(
+                "%.2f kg".format(Locale.getDefault(), weighIn.weightKg),
+                style = MaterialTheme.typography.bodyMedium
+            )
+            // The server sends UTC. atZone changes it to the phone's time zone.
+            Text(
+                weighIn.time.atZone(ZoneId.systemDefault()).format(timeFormat),
+                style = MaterialTheme.typography.bodyMedium
+            )
+        }
     }
 
     val measured = ROWS.filter { it.name in weighIn.readings }
@@ -126,7 +126,8 @@ private fun LatestWeighIn(weighIn: WeighIn) {
         Text("Only the weight was measured", style = MaterialTheme.typography.bodySmall)
         return
     }
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    // CHANGED: had 4.dp between the rows. The text's own line height already separates them.
+    Column {
         // chunked(2) splits the list into pairs, which makes two columns
         measured.chunked(2).forEach { pair ->
             Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
