@@ -12,7 +12,7 @@ import androidx.health.connect.client.records.BoneMassRecord
 import androidx.health.connect.client.records.HeartRateRecord
 import androidx.health.connect.client.records.LeanBodyMassRecord
 import androidx.health.connect.client.records.WeightRecord
-import com.trasbd.lib.ILogger
+import com.trasbd.lib.log.ILogger
 import com.trasbd.lib.permission.HealthConnectPermissionModel
 
 // CHANGED: this comment said that there are two permissions, the same as before.

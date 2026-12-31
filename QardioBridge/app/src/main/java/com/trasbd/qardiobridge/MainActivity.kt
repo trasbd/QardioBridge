@@ -14,7 +14,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.core.content.FileProvider
 import androidx.health.connect.client.PermissionController
 import androidx.lifecycle.lifecycleScope
-import com.trasbd.lib.LogFile
+import com.trasbd.lib.log.fileLogger.LogFile
 import com.trasbd.lib.permission.PermissionModel
 import com.trasbd.lib.ui.model.PermissionUiModel
 import com.trasbd.lib.ui.theme.TrasbdTheme

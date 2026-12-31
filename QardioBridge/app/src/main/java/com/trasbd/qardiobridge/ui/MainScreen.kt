@@ -22,8 +22,8 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.dp
 import com.trasbd.lib.ui.card.PermissionCards
 import com.trasbd.lib.ui.model.PermissionUiModel
-import com.trasbd.lib.uiLogger.LogConsole
-import com.trasbd.lib.uiLogger.UiLogger
+import com.trasbd.lib.log.uiLogger.LogConsole
+import com.trasbd.lib.log.uiLogger.UiLogger
 import com.trasbd.qardiobridge.ui.card.CuffStatusCard
 import com.trasbd.qardiobridge.ui.card.ScaleCard
 import com.trasbd.qardiobridge.ui.model.CuffUiModel

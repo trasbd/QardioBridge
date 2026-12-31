@@ -15,7 +15,7 @@ import android.bluetooth.le.ScanFilter
 import android.bluetooth.le.ScanResult
 import android.bluetooth.le.ScanSettings
 import android.content.Context
-import com.trasbd.lib.ILogger
+import com.trasbd.lib.log.ILogger
 import com.trasbd.lib.healthconnect.HealthConnectWriteException
 import com.trasbd.qardiobridge.healthconnect.HealthConnectService
 import kotlinx.coroutines.CoroutineScope

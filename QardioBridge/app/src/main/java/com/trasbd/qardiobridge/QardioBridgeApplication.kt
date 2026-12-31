@@ -2,10 +2,10 @@ package com.trasbd.qardiobridge
 
 import android.app.Application
 import androidx.health.connect.client.HealthConnectClient
-import com.trasbd.lib.CompositeLogger
-import com.trasbd.lib.FileLogger
-import com.trasbd.lib.LogFile
-import com.trasbd.lib.uiLogger.UiLogger
+import com.trasbd.lib.log.CompositeLogger
+import com.trasbd.lib.log.fileLogger.FileLogger
+import com.trasbd.lib.log.fileLogger.LogFile
+import com.trasbd.lib.log.uiLogger.UiLogger
 import com.trasbd.lib.utilities.loggingCoroutineExceptionHandler
 import com.trasbd.qardiobridge.ble.CuffClient
 import com.trasbd.qardiobridge.healthconnect.HealthConnectService
@@ -28,6 +28,7 @@ class QardioBridgeApplication : Application() {
     // data_extraction_rules.xml to keep it out of cloud backups.
     private val logFolder by lazy { File(filesDir, "logs").apply { mkdirs() } }
     val cuffLog by lazy { LogFile(File(logFolder, "cuff_log.txt")) }
+    val skippedLog by lazy { LogFile(File(logFolder, "skipped_records.txt")) }
 
     val uiLogger = UiLogger()
     // Every line goes to the on-screen console and to the file. The console is empty after a restart.
@@ -46,7 +47,7 @@ class QardioBridgeApplication : Application() {
 
     // NEW: the writer has its own value, so the cuff and the scale share one. It is private because
     // only the two clients below use it.
-    private val healthWriter by lazy { HealthConnectService(healthConnectClient, logger) }
+    private val healthWriter by lazy { HealthConnectService(healthConnectClient, skippedLog, logger ) }
 
     // CHANGED: the writer was created inside this call. It moved to healthWriter above.
     val cuff by lazy { CuffClient(this, healthWriter, logger, scope) }

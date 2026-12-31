@@ -3,7 +3,7 @@ package com.trasbd.qardiobridge.permission
 import android.Manifest
 import android.content.Context
 import androidx.activity.result.ActivityResultLauncher
-import com.trasbd.lib.ILogger
+import com.trasbd.lib.log.ILogger
 import com.trasbd.lib.permission.BluetoothPermissionModel
 
 // The shared library does the checking and asking. This only says which permissions this app needs.
