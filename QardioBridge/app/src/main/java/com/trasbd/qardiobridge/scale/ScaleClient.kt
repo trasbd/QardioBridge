@@ -1,6 +1,6 @@
 package com.trasbd.qardiobridge.scale
 
-import com.trasbd.lib.ILogger
+import com.trasbd.lib.log.ILogger
 import com.trasbd.lib.healthconnect.HealthConnectWriteException // NEW: thrown if saving fails
 import com.trasbd.qardiobridge.healthconnect.HealthConnectService // NEW: used in the constructor
 import kotlinx.coroutines.CoroutineScope

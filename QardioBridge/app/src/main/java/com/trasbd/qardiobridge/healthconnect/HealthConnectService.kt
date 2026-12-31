@@ -10,24 +10,21 @@ import androidx.health.connect.client.records.HeartRateRecord
 import androidx.health.connect.client.records.LeanBodyMassRecord
 import androidx.health.connect.client.records.Record
 import androidx.health.connect.client.records.WeightRecord
-import androidx.health.connect.client.records.metadata.DataOrigin
 import androidx.health.connect.client.records.metadata.Device
-import androidx.health.connect.client.records.metadata.Metadata
-import androidx.health.connect.client.request.ReadRecordsRequest
-import androidx.health.connect.client.time.TimeRangeFilter
 import androidx.health.connect.client.units.Mass
 import androidx.health.connect.client.units.Percentage
 import androidx.health.connect.client.units.Power
 import androidx.health.connect.client.units.Pressure
-import com.trasbd.lib.ILogger
+import com.trasbd.lib.healthconnect.HealthConnectServiceBase
 import com.trasbd.lib.healthconnect.HealthConnectWriteException
+import com.trasbd.lib.log.ILogger
+import com.trasbd.lib.log.fileLogger.LogFile
 import com.trasbd.qardiobridge.BuildConfig
 import com.trasbd.qardiobridge.ble.BloodPressureReading
 import com.trasbd.qardiobridge.scale.WeighIn
-import kotlinx.coroutines.CancellationException
 import java.time.Instant
 import java.time.ZoneId
-import kotlin.math.roundToLong // NEW: rounds the pulse
+import kotlin.math.roundToLong
 
 // CHANGED: this description only mentioned saving.
 /**
@@ -36,13 +33,13 @@ import kotlin.math.roundToLong // NEW: rounds the pulse
  * HealthConnectPermission.
  */
 class HealthConnectService(
-    private val client: HealthConnectClient,
-    private val logger: ILogger
-) {
+    client: HealthConnectClient,
+    skippedLog: LogFile,
+    logger: ILogger
+): HealthConnectServiceBase(client, "qardiobridge", skippedLog, logger) {
+    override val packageName: String = BuildConfig.APPLICATION_ID
     private companion object {
-        const val TAG = "HealthConnect"
-
-        // NEW: the readings the server sends that are deliberately not saved, because no record is
+        // the readings the server sends that are deliberately not saved, because no record is
         // written for them. The names come from READINGS in wifiServer/scale_protocol.py, plus
         // "formula", which is a setting of the scale and not a measurement.
         val NOT_SAVED = setOf(
@@ -52,12 +49,6 @@ class HealthConnectService(
         )
     }
 
-    // An ID made from the time, like RingBridge uses. Saving the same ID twice replaces the
-    // record instead of adding another.
-    fun metadata(device: Device, kind: String, time: Instant) =
-        Metadata.autoRecorded(device, "qardiobridge-$kind-${time.toEpochMilli()}")
-
-    // CHANGED: this description. The weight was saved first, and the other readings one at a time.
     /**
      * Saves the weight and the other readings together, so either all of them are saved or none.
      * Throws [HealthConnectWriteException] if that fails. A reading with a value that Health Connect
@@ -74,7 +65,7 @@ class HealthConnectService(
         fun metadata(kind: String) =
             metadata(Device(Device.TYPE_SCALE, manufacturer, model), kind, reading.time)
 
-        // NEW: this comment. Everything from one weigh-in is collected here, then saved in one request
+        // Everything from one weigh-in is collected here, then saved in one request
         // at the end. Record is the type that all the kinds of record below have in common.
         val records = mutableListOf<Record>()
 
@@ -152,8 +143,6 @@ class HealthConnectService(
                                 samples = listOf(
                                     HeartRateRecord.Sample(
                                         reading.time,
-                                        // CHANGED: was toLong(), which cuts off the decimals, so
-                                        // 72.6 became 72. This rounds it to 73.
                                         value.roundToLong()
                                     )
                                 ),
@@ -161,13 +150,10 @@ class HealthConnectService(
                             )
                         )
 
-                        // NEW: does nothing for these. They used to reach "else" and add a line to
+                        // does nothing for these. They used to reach "else" and add a line to
                         // the log for each reading in every weigh-in.
                         in NOT_SAVED -> Unit
 
-                        // CHANGED: was an info message for every reading without a record type. Now
-                        // only a name missing from both lists gets here, such as one added to the
-                        // server later or misspelled, so it is a warning.
                         else -> logger.w(TAG, "Unknown reading from the scale, not saved: $name")
                     }
                 }
@@ -176,8 +162,7 @@ class HealthConnectService(
             }
         }
 
-        // CHANGED: the try around this is gone, so the caller finds out if the weigh-in was not saved.
-        save("weigh-in") { records }
+        saveAll("weigh-in") { records }
     }
 
     /**
@@ -191,10 +176,7 @@ class HealthConnectService(
         val offset = ZoneId.systemDefault().rules.getOffset(now)
         val device = Device(Device.TYPE_CONSUMER_MEDICAL_DEVICE, manufacturer, model)
 
-
-
-        // CHANGED: listOf() was added here and for the heart rate below, because save() now takes a list.
-        save("blood pressure") {
+        saveAll("blood pressure") {
             listOf(
                 BloodPressureRecord(
                     time = now,
@@ -211,7 +193,7 @@ class HealthConnectService(
             return
         }
         try {
-            save("heart rate") {
+            saveAll("heart rate") {
                 listOf(
                     HeartRateRecord(
                         startTime = now,
@@ -228,40 +210,5 @@ class HealthConnectService(
         }
     }
 
-    // CHANGED: "record" was a single record. It is now a list, sent in one request, and Health Connect
-    // saves either all of it or nothing.
-    // The { } block builds the records, and only runs when save() calls records(). That puts it
-    // inside the try, because building a record with a value Health Connect refuses is an error too.
-    private suspend fun save(name: String, records: () -> List<Record>) {
-        try {
-            client.insertRecords(records())
-            logger.i(TAG, "✅ Saved $name")
-        } catch (e: CancellationException) {
-            throw e // Not a failure: the app is stopping this coroutine
-        } catch (e: SecurityException) {
-            logger.e(TAG, "❌ No permission to save $name", e)
-            throw HealthConnectWriteException("Health Connect permission is missing", e)
-        } catch (e: Exception) {
-            logger.e(TAG, "❌ Could not save $name", e)
-            throw HealthConnectWriteException("Health Connect refused the $name", e)
-        }
-    }
-
-    // NEW: this description and the comments below.
-    /**
-     * Returns the newest weight saved by this app, or null if there is none. Throws
-     * SecurityException if reading the weight has not been allowed.
-     */
-    suspend fun readLastWeight(): WeightRecord? {
-        val request = ReadRecordsRequest<WeightRecord>(
-            timeRangeFilter = TimeRangeFilter.before(Instant.now()),
-            // Leaves out weights from other apps, which say nothing about what this app has saved
-            dataOriginFilter = setOf(DataOrigin(BuildConfig.APPLICATION_ID)),
-            ascendingOrder = false, // Newest first
-            pageSize = 1 // Only the newest is needed
-        )
-
-        return client.readRecords(request).records.firstOrNull()
-
-    }
+    public suspend fun readLastWeight(): WeightRecord? = readLastRecord<WeightRecord>()
 }
